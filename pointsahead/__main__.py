@@ -6,20 +6,27 @@ import sqlite3
 
 from .modeling import METHODS
 from .pipeline import build
+from .sources import ORIGINAL, REPLICATION
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate next-appearance scoring over three seasons.")
     parser.add_argument("mode", choices=["nba", "demo", "csv"], help="pinned data, synthetic demo or local CSV")
     parser.add_argument("--csv", type=Path, help="path to an authorized game log in csv mode")
-    parser.add_argument("--output", type=Path, help="run directory (default runs/MODE)")
+    parser.add_argument("--test-season", choices=[ORIGINAL, REPLICATION],
+                        help="NBA holdout only. Training and validation stay fixed.")
+    parser.add_argument("--output", type=Path, help="custom run directory")
     parser.add_argument("--cache", type=Path, default=Path("cache"), help="directory for verified NBA files")
     args = parser.parse_args()
     if (args.mode == "csv") != bool(args.csv):
         parser.error("Supply --csv PATH exactly when using csv mode.")
-    root = args.output or Path("runs") / args.mode
+    if args.test_season and args.mode != "nba":
+        parser.error("--test-season is available only in nba mode.")
+    folder = f"nba-{REPLICATION}" if args.test_season == REPLICATION else args.mode
+    root = args.output or Path("runs") / folder
     try:
-        report = build(args.mode, root, cache=args.cache, csv_path=args.csv)
+        report = build(args.mode, root, cache=args.cache, csv_path=args.csv,
+                       test_season=args.test_season)
     except (ValueError, OSError, sqlite3.Error) as exc:
         parser.exit(1, f"Could not build {args.mode} results. {exc}\n")
 
@@ -30,7 +37,15 @@ def main() -> None:
         if role != "train":
             for method in METHODS:
                 print(f"  {method:10} {split['mae'][method]:.6f} pts MAE   {split['delta'][method]:+.6f} vs baseline")
-    print("Lowest held-out MAE:", ", ".join(report["test"]["best"]))
+    test = report["test"]
+    print(f"Scored {test['first_scored_date']} through {test['last_scored_date']} "
+          f"| {test['players']:,} players | {test['scored_games']:,} games")
+    print("Lowest held-out MAE:", ", ".join(test["best"]))
+    if "clock_minutes_check" in test:
+        print("Sensitivity only, interpreting 2025-26 minutes as MM.SS:")
+        check = test["clock_minutes_check"]
+        for name in METHODS:
+            print(f"  {name:10} {check['mae'][name]:.6f} pts MAE   {check['delta'][name]:+.6f} vs baseline")
     print(f"Results saved in {root}")
 
 

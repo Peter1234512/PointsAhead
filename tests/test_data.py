@@ -127,6 +127,8 @@ def test_demo_is_deterministic_and_offline(tmp_path):
 
 
 def test_pinned_download_checks_digest_before_decode_and_on_every_cache_hit(tmp_path, monkeypatch):
+    # Isolate one holdout download from the two fixed fitting seasons.
+    monkeypatch.setattr(sources, "FIT_SEASONS", ())
     payload = pd.DataFrame([appearance()]).to_parquet(index=False)
     digest = sha256(payload).hexdigest()
     monkeypatch.setattr(sources, "DIGESTS", {"2023-24": digest})

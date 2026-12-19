@@ -18,7 +18,7 @@ def digest(path: Path) -> str:
 
 def code_id() -> str:
     # A changed feature definition must not be displayed with last week's results.
-    modules = ("data", "sources", "features", "modeling", "pipeline", "artifacts")
+    modules = ("data", "sources", "features", "modeling", "pipeline", "artifacts", "nba")
     hashes = [digest(Path(__file__).with_name(module + ".py")) for module in modules]
     return sha256("".join(hashes).encode()).hexdigest()
 
@@ -57,6 +57,7 @@ def load_run(root: Path) -> tuple[dict, pd.DataFrame, pd.DataFrame]:
         coverage = {
             "n": len(predictions), "appearances": len(history),
             "players": predictions.player_id.nunique(),
+            "scored_games": predictions.game_id.nunique(),
             "start": history.game_date.min().date().isoformat(),
             "end": history.game_date.max().date().isoformat(),
             "first_scored_date": predictions.game_date.min().date().isoformat(),

@@ -2,21 +2,26 @@
 
 **Can a model beat a player’s last five scores when forecasting their next NBA appearance?**
 
-Yes, in this historical replay. Linear regression reduced the average miss by **0.163 points (3.4%)** relative to the five-game average. It still missed by **4.643 points** per appearance on average. The dashboard lets you trace an individual prediction back to the earlier games behind it.
+**Both models beat the five-game average in both held-out seasons.** Linear regression had the smallest average miss. It reduced mean absolute error by 0.163 points in 2023–24 and 0.166 points in 2025–26. The later result amounts to a 3.46% improvement, with a remaining average miss of 4.647 points.
 
-[Run locally](#run-locally) · [Inspect a forecast](#inspect-a-forecast) · [Learning guide](LEARNING_GUIDE.md) · [Exercises](EXERCISES.md) · [Interview questions](INTERVIEW_PREP.md)
+[Run locally](#run-locally) · [Repeat the later test](#repeat-the-later-test) · [Inspect a forecast](#inspect-a-forecast) · [Learning guide](LEARNING_GUIDE.md) · [Exercises](EXERCISES.md) · [Interview questions](INTERVIEW_PREP.md)
 
 ## Results
 
-The local pipeline and Streamlit dashboard are working. All three methods scored the same **23,321 player appearances** by **533 players** across 1,161 games from November 2, 2023 through April 14, 2024. The forecast assumes the player takes the court.
+All figures are in points. Mean absolute error (MAE) averages the size of each miss. **Δ = method MAE − baseline MAE** on identical player-game keys. Negative values favor the model. Calculations use unrounded predictions and weight each appearance equally.
 
-| Method | Validation MAE | Test MAE | Test difference from baseline |
-| --- | ---: | ---: | ---: |
-| Previous five appearances | 4.890 | 4.807 | 0.000 |
-| **Linear regression** | **4.727** | **4.643** | **−0.163** |
-| Random forest | 4.760 | 4.676 | −0.131 |
+| Method | 2023–24 MAE | 2023–24 Δ | 2025–26 MAE | 2025–26 Δ |
+| --- | ---: | ---: | ---: | ---: |
+| Previous five appearances | 4.806766 | 0.000000 | 4.813789 | 0.000000 |
+| **Linear regression** | **4.643444** | **−0.163322** | **4.647321** | **−0.166468** |
+| Random forest | 4.675614 | −0.131152 | 4.661660 | −0.152129 |
 
-Mean absolute error (MAE) is the average size of a miss in points. Lower is better. Differences use unrounded scores, so subtracting the displayed numbers can differ by 0.001. Each appearance has equal weight. The overall winner did better than the baseline for 366 of 533 players when each player’s MAE was evaluated separately. Players had different numbers of games.
+| Test season | Scored dates, inclusive | Scored appearances | Players scored | Games scored |
+| --- | --- | ---: | ---: | ---: |
+| Original · 2023–24 | Nov 2, 2023 – Apr 14, 2024 | 23,321 | 533 | 1,161 |
+| Replication · 2025–26 | Oct 30, 2025 – Apr 12, 2026 | 23,802 | 538 | 1,159 |
+
+The original run reproduced every stored player-game key and forecast exactly. A separate verification fit one pair of estimators on the original 46,072 rows and reproduced all unrounded forecasts in both seasons. The two holdouts share training data. Each starts with empty player histories. No game from 2023–24 or 2024–25 contributes to the 2025–26 forecasts.
 
 ## Run locally
 
@@ -31,6 +36,17 @@ python3.14 -m venv .venv
 ```
 
 Open [PointsAhead on this computer](http://127.0.0.1:8501). Stop the server with Ctrl+C. If the environment and run already exist, only the last command is needed. The first NBA build downloads three pinned files, then verifies their checksums on every reuse. The app reads saved forecasts. Changing a filter never trains a model.
+
+### Repeat the later test
+
+The default `nba` command still evaluates 2023–24 in `runs/nba/`. To run 2025–26 separately and inspect it on [port 8503](http://127.0.0.1:8503), use the following commands.
+
+```sh
+.venv/bin/python -m pointsahead nba --test-season 2025-26
+POINTSAHEAD_RUN=runs/nba-2025-26 .venv/bin/python -m streamlit run app.py --server.port 8503
+```
+
+The replication reads only 2021–22, 2022–23 and 2025–26. It writes a separate database, report, player history and predictions under `runs/nba-2025-26/`. Use the default output locations to keep both runs. The same model settings apply to both runs. Completed appearances update that player’s subsequent inputs within the season. No test result changes the fitted models.
 
 ### Offline demo
 
@@ -88,9 +104,10 @@ Streamlit reads the saved run and filters it locally
 | --- | --- | ---: | ---: | ---: |
 | Train | 2021–22 | 25,826 | 2,826 | 23,000 |
 | Validate | 2022–23 | 25,687 | 2,615 | 23,072 |
-| Test | 2023–24 | 26,095 | 2,774 | 23,321 |
+| Original test | 2023–24 | 26,095 | 2,774 | 23,321 |
+| Replication test | 2025–26 | 26,648 | 2,846 | 23,802 |
 
-Across the three files, 77,608 rows survived validation, covering 816 distinct players and 3,690 games from October 19, 2021 through April 14, 2024. The source had already dropped non-participants. The first five appearances of every player-season provide history. They cannot be scored. A trade preserves history, while a new season resets it.
+The original three-file run has 77,608 appearances and 816 distinct players. The replication has 78,161 appearances and 959 distinct players. These counts overlap because both runs reuse the first two seasons. The provider already excluded non-participants. Each player’s first five appearances supply history and are excluded from scoring. A trade preserves history, while a new season resets it.
 
 Both regressors use last-game points, five-game averages of points and minutes, the population standard deviation of those five scores and the scoring average over all earlier appearances this season. The forest uses 64 trees, a maximum depth of 10, at least 20 samples per leaf and seed 42. Settings were fixed in advance. After validation, both models were refit once on 46,072 eligible rows through April 9, 2023. Their parameters then stayed fixed. Each completed test game could inform the player’s next forecast.
 
@@ -105,34 +122,55 @@ The command `.venv/bin/python -m pointsahead nba` rebuilds everything under `run
 | `predictions.parquet` | Eligible rows with five inputs, actual points, three forecasts and absolute errors |
 | `report.json` | Sources, retrieval timestamps, input hashes, rejection counts, splits, settings, versions, MAEs and file hashes |
 
-Run this independent check after the NBA build.
+After building both NBA runs, recompute the scores from their saved rows.
 
 ```sh
 .venv/bin/python - <<'PY'
 from pathlib import Path
 import json, math
 import pandas as pd
-root = Path("runs/nba")
-test = json.loads((root / "report.json").read_text())["test"]
-rows = pd.read_parquet(root / "predictions.parquet")
-assert len(rows) == test["n"] and not rows.duplicated(["player_id", "game_id"]).any()
-for name in ("baseline", "linear", "forest"):
-    assert rows[name].notna().all()
-    mae = (rows["pts"] - rows[name]).abs().mean()
-    assert math.isclose(mae, test["mae"][name])
-    print(name, round(mae, 6), round(mae - test["mae"]["baseline"], 6))
+for root in (Path("runs/nba"), Path("runs/nba-2025-26")):
+    test = json.loads((root / "report.json").read_text())["test"]
+    rows = pd.read_parquet(root / "predictions.parquet")
+    assert len(rows) == test["n"] and not rows.duplicated(["player_id", "game_id"]).any()
+    assert rows.season.eq(test["season"]).all()
+    base = (rows.pts - rows.baseline).abs().mean()
+    for name in ("baseline", "linear", "forest"):
+        assert rows[name].notna().all()
+        mae = (rows.pts - rows[name]).abs().mean()
+        assert math.isclose(mae, test["mae"][name])
+        assert math.isclose(mae - base, test["delta"][name], abs_tol=1e-12)
+        print(test["season"], name, f"{mae:.6f}", f"{mae-base:+.6f}")
 PY
 ```
 
-The dashboard rejects missing, stale or inconsistent run files. Rerun the matching build command after changes to the processing code. Run one build at a time per output directory. If publication of the run files is interrupted, rerun the build to restore a consistent snapshot. If a cache digest fails, move the named file aside and rebuild with network access. A fresh installation without saved results reproduced both NBA and demo forecasts exactly. The offline suite covers UI interactions, time ordering, malformed CSVs, input conflicts and failed builds.
+The dashboard rejects missing, stale or inconsistent run files. Rerun the matching build command after changes to the processing code. Run one build at a time per output directory. If publication of the run files is interrupted, rerun the build to restore a consistent snapshot. If a cache digest fails, move the named file aside and rebuild with network access. A fresh installation without saved results reproduced both NBA and demo forecasts exactly. The offline suite covers both fitting stages, current and future outcome mutations, score alignment, separate output paths, input conflicts and dashboard interactions.
 
 ## Data and limits
 
-The [pinned dataset card](https://huggingface.co/datasets/cbratkovics/nba-game-logs/blob/903ea37d263855a76cc4ceec93f4439aab79b114/README.md) identifies [Eoin Moore’s box scores](https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores) as upstream. The publisher describes personal, non-commercial portfolio use. The CC0 label covers packaging and does not override underlying NBA terms. Only the three raw season files are used. Keep source records and generated data local.
+The [pinned dataset card](https://huggingface.co/datasets/cbratkovics/nba-game-logs/blob/903ea37d263855a76cc4ceec93f4439aab79b114/README.md) identifies [Eoin Moore’s box scores](https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores) as upstream. The publisher describes personal, non-commercial portfolio use. The CC0 label covers packaging and does not override underlying NBA terms. Each run uses only three raw season files. Keep source records and generated data local.
 
-- Each selected season has 1,230 distinct game IDs. The publisher flags seven missing games in 2024–25, outside this comparison. Completeness of every individual box score cannot be guaranteed.
+### Source and coverage audit
+
+The [2025–26 raw Parquet file](https://huggingface.co/datasets/cbratkovics/nba-game-logs/resolve/903ea37d263855a76cc4ceec93f4439aab79b114/game_logs/game_logs_2025-26.parquet) uses the same revision as the original run, `903ea37d263855a76cc4ceec93f4439aab79b114`. Its 445,819 bytes matched the [published SHA-256](https://huggingface.co/api/datasets/cbratkovics/nba-game-logs/tree/903ea37d263855a76cc4ceec93f4439aab79b114/game_logs), `2119a573915ebcd548a290e9d2d9c509921adb85b7e01e570908f423d60cb3a3`. The loader verifies every file before decoding it, including cached copies. See `provenance.files` and `audit.seasons` in each report.
+
+| Raw holdout | Dates in file | Rows before / after cleaning | Players | Games |
+| --- | --- | ---: | ---: | ---: |
+| 2023–24 | Oct 24, 2023 – Apr 14, 2024 | 26,095 / 26,095 | 570 | 1,230 |
+| 2025–26 | Oct 21, 2025 – Apr 12, 2026 | 26,648 / 26,648 | 582 | 1,230 |
+
+Every selected season had 30 teams playing 82 games apiece, two teams per game and regular-season IDs. There were no duplicate player-game keys, ambiguous player dates or cleaning losses. The later file retained 2,939 scoreless appearances. All 44 players with at most five appearances in that season lacked enough history for a scored forecast. These checks show no game-level gaps, though they cannot prove every individual appearance was recorded. The provider lists seven missing games in 2024–25, which neither run uses.
+
+### Why the minutes field matters
+
+The original files contain whole numbers of minutes. In 2025–26, 26,204 rows have fractional values that appear to encode minutes and seconds. For example, `12.30` may mean 12 minutes 30 seconds. The published schema does not resolve the ambiguity. Across 2,460 team-games, treating the digits after the decimal as seconds brings every team total within three seconds of 240 regulation player-minutes plus 25 per overtime. The average absolute discrepancy falls from 2.141 to 0.003 minutes.
+
+The main table and dashboard keep the original numeric interpretation. A separate check changes only the 2025–26 minute inputs, converts the 77 values ending in `.60` to the next minute and reuses the fitted models and keys. Baseline MAE stays at 4.813789. Linear regression scores 4.648242 (Δ −0.165547) and the forest scores 4.663587 (Δ −0.150201). The ranking holds. These secondary metrics are in `test.clock_minutes_check`. No team total enters a forecast.
+
+### Interpretation
+
 - This is an end-of-day historical replay. It cannot confirm a fixture, predict participation or account for breaking injury news. The last postgame estimate of a season is hypothetical. It never carries into the next season.
-- A single held-out season gives limited evidence about future seasons. Player appearances share game conditions and overlapping windows. The observed improvement is small, and no significance claim is made.
+- The same ranking in two historical holdouts gives limited evidence about future seasons. Player appearances share game conditions and overlapping windows. The observed improvement is small, and no significance claim is made.
 - The linear estimator can produce fractional or out-of-range values. Predictions are scored without clipping or rounding. Neither model supplies an uncertainty interval.
 - The app serves a saved experiment on the local computer. There is no live feed or hosted service.
 
