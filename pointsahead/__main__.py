@@ -5,15 +5,15 @@ from pathlib import Path
 import sqlite3
 
 from .modeling import METHODS
-from .pipeline import build
-from .sources import ORIGINAL, REPLICATION
+from .pipeline import NBA_OUTPUTS, build
+from .sources import HOLDOUTS, ORIGINAL
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate next-appearance scoring over three seasons.")
     parser.add_argument("mode", choices=["nba", "demo", "csv"], help="pinned data, synthetic demo or local CSV")
     parser.add_argument("--csv", type=Path, help="path to an authorized game log in csv mode")
-    parser.add_argument("--test-season", choices=[ORIGINAL, REPLICATION],
+    parser.add_argument("--test-season", choices=HOLDOUTS,
                         help="NBA holdout only. Training and validation stay fixed.")
     parser.add_argument("--output", type=Path, help="custom run directory")
     parser.add_argument("--cache", type=Path, default=Path("cache"), help="directory for verified NBA files")
@@ -22,8 +22,8 @@ def main() -> None:
         parser.error("Supply --csv PATH exactly when using csv mode.")
     if args.test_season and args.mode != "nba":
         parser.error("--test-season is available only in nba mode.")
-    folder = f"nba-{REPLICATION}" if args.test_season == REPLICATION else args.mode
-    root = args.output or Path("runs") / folder
+    default = NBA_OUTPUTS[args.test_season or ORIGINAL] if args.mode == "nba" else Path("runs") / args.mode
+    root = args.output or default
     try:
         report = build(args.mode, root, cache=args.cache, csv_path=args.csv,
                        test_season=args.test_season)
@@ -38,6 +38,8 @@ def main() -> None:
             for method in METHODS:
                 print(f"  {method:10} {split['mae'][method]:.6f} pts MAE   {split['delta'][method]:+.6f} vs baseline")
     test = report["test"]
+    if report["provenance"].get("season_to_date"):
+        print(f"Season-to-date snapshot through {test['end']}")
     print(f"Scored {test['first_scored_date']} through {test['last_scored_date']} "
           f"| {test['players']:,} players | {test['scored_games']:,} games")
     print("Lowest held-out MAE:", ", ".join(test["best"]))

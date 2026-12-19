@@ -20,18 +20,23 @@ REVISION = "903ea37d263855a76cc4ceec93f4439aab79b114"
 FIT_SEASONS = ("2021-22", "2022-23")
 ORIGINAL = "2023-24"
 REPLICATION = "2025-26"
+SEASON_TO_DATE = "2026-27"
+HOLDOUTS = (ORIGINAL, REPLICATION, SEASON_TO_DATE)
+SNAPSHOT_REVISION = "81a904679f97e29089ccba82cb2b2e933438a10f"
 DIGESTS = {
     "2021-22": "febba85ec9ad206f9e425e549535bdd657a66f6a72cbdfb1c4f596e851740ce0",
     "2022-23": "f398a553e4c92216fc2dfc4d25622470c8a62bd8254811fccb3496d4cafc553f",
     "2023-24": "5fff5e5a57dd73ea36b6610c61fb1cb182156ace89e5c8e1c7024427bb9eefc4",
     "2025-26": "2119a573915ebcd548a290e9d2d9c509921adb85b7e01e570908f423d60cb3a3",
+    "2026-27": "72308d35c8d6db003496725b89a487b50b28bc7d49f6716adf883a9726eb40d7",
 }
 
 
 def _season_file(cache: Path, season: str) -> tuple[pd.DataFrame, dict]:
     """Check bytes before interpreting them, including on offline cache hits."""
     path = cache / f"game_logs_{season}.parquet"
-    url = f"{BASE}/resolve/{REVISION}/game_logs/{path.name}"
+    revision = SNAPSHOT_REVISION if season == SEASON_TO_DATE else REVISION
+    url = f"{BASE}/resolve/{revision}/game_logs/{path.name}"
     cached = path.exists()
     if cached:
         payload = path.read_bytes()
@@ -66,6 +71,7 @@ def _season_file(cache: Path, season: str) -> tuple[pd.DataFrame, dict]:
     return frame, {
         "name": path.name,
         "url": url,
+        "revision": revision,
         "sha256": digest,
         "retrieved_at": datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(),
         "rows": len(frame),
@@ -97,8 +103,8 @@ def _demo() -> pd.DataFrame:
 def load_source(mode: str, cache: Path, csv_path: Path | None = None, *,
                 test_season: str | None = None) -> tuple[pd.DataFrame, dict]:
     """Return raw games and the provenance that will travel with the run report."""
-    if test_season is not None and (mode != "nba" or test_season not in (ORIGINAL, REPLICATION)):
-        raise ValueError("Only NBA mode supports a test season. Choose 2023-24 or 2025-26.")
+    if test_season is not None and (mode != "nba" or test_season not in HOLDOUTS):
+        raise ValueError(f"Only NBA mode supports a test season. Choose from {', '.join(HOLDOUTS)}.")
     if mode == "demo":
         return _demo(), {
             "mode": mode,
@@ -141,12 +147,15 @@ def load_source(mode: str, cache: Path, csv_path: Path | None = None, *,
     # The digest inventory is not a split. Choose exactly one holdout.
     selected = (*FIT_SEASONS, test_season or ORIGINAL)
     seasons = [_season_file(cache, season) for season in selected]
+    partial = test_season == SEASON_TO_DATE
+    card_revision = SNAPSHOT_REVISION if partial else REVISION
     return pd.concat([frame for frame, _ in seasons], ignore_index=True), {
         "mode": mode,
         "label": "NBA regular season",
-        "source": f"{BASE}/blob/{REVISION}/README.md",
+        "source": f"{BASE}/blob/{card_revision}/README.md",
         "upstream": "https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores",
-        "revision": REVISION,
+        "revision": "per-file" if partial else REVISION,
+        "season_to_date": partial,
         "permissions": (
             "Personal, non-commercial portfolio use. CC0 applies to packaging. "
             "Underlying NBA terms still apply. Keep source records local."

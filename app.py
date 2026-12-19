@@ -112,6 +112,8 @@ def main():
     overview(report)
     if report["mode"] == "demo":
         st.info("Synthetic demo · All names and scores are invented. These results say nothing about NBA accuracy.")
+    if report["provenance"].get("season_to_date"):
+        st.info(f"Season-to-date snapshot · Completed games through {report['test']['end']}.")
     panel("<h2>Player explorer</h2>")
     bounds = tuple(pd.Timestamp(report["test"][key]).date() for key in ("start", "end"))
     name, player, method, dates = controls(history, predictions, bounds, report["mode"])

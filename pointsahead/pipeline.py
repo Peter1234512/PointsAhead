@@ -10,14 +10,22 @@ from .artifacts import FILES, REPORT, load_run, save_run
 from .data import clean_games, load_source, read_games, write_games
 from .modeling import evaluate
 from .nba import audit_nba
-from .sources import ORIGINAL, REPLICATION
+from .sources import HOLDOUTS, ORIGINAL, REPLICATION
+
+NBA_OUTPUTS = {
+    season: Path("runs") / ("nba" if season == ORIGINAL else f"nba-{season}")
+    for season in HOLDOUTS
+}
 
 
 def build(mode: str, root: Path, *, cache: Path = Path("cache"), csv_path: Path | None = None,
           test_season: str | None = None) -> dict:
     """Prepare an isolated snapshot so failed input or fitting leaves the last run usable."""
-    if test_season == REPLICATION and root.resolve() == Path("runs/nba").resolve():
-        raise ValueError("Use a separate output directory for the 2025-26 replication.")
+    if mode == "nba":
+        reserved = {path.resolve() for season, path in NBA_OUTPUTS.items()
+                    if season != (test_season or ORIGINAL)}
+        if root.resolve() in reserved:
+            raise ValueError("Use a separate output directory for each NBA test season.")
     raw, provenance = load_source(mode, cache, csv_path, test_season=test_season)
     games, audit = clean_games(raw)
     if mode == "nba":

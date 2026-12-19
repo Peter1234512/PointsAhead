@@ -3,14 +3,15 @@
 import numpy as np
 import pandas as pd
 
-from .sources import FIT_SEASONS, REPLICATION
+from .sources import FIT_SEASONS, REPLICATION, SEASON_TO_DATE
 
-# Provider's raw row and date bounds at the revision in sources.py.
+# Provider's row count, date bounds and game count at each pinned revision.
 EXPECTED = {
-    "2021-22": (25_826, "2021-10-19", "2022-04-10"),
-    "2022-23": (25_687, "2022-10-18", "2023-04-09"),
-    "2023-24": (26_095, "2023-10-24", "2024-04-14"),
-    "2025-26": (26_648, "2025-10-21", "2026-04-12"),
+    "2021-22": (25_826, "2021-10-19", "2022-04-10", 1_230),
+    "2022-23": (25_687, "2022-10-18", "2023-04-09", 1_230),
+    "2023-24": (26_095, "2023-10-24", "2024-04-14", 1_230),
+    "2025-26": (26_648, "2025-10-21", "2026-04-12", 1_230),
+    "2026-27": (8_975, "2026-10-20", "2026-12-18", 407),
 }
 
 
@@ -23,28 +24,30 @@ def clock_minutes(minutes: pd.Series) -> pd.Series:
     return ticks // 100 + seconds / 60
 
 
-def minutes_audit(games: pd.DataFrame) -> dict:
+def minutes_audit(games: pd.DataFrame, *, check_clock: bool = True) -> dict:
     """Check team totals for diagnostics only. No team totals enter a forecast."""
     def discrepancy(values):
         totals = values.groupby([games.game_id, games.team]).sum()
         # Five players × 48 regulation minutes, plus five × 5 minutes per overtime.
         overtime = ((totals - 240) / 25).round().clip(lower=0)
         errors = (totals - (240 + 25 * overtime)).abs()
-        return {"mean_absolute_minutes": float(errors.mean()),
-                "max_seconds": round(float(errors.max() * 60), 6),
-                "team_games": len(totals)}
+        seconds = (errors * 60).round(6)
+        return {"mean_absolute_minutes": float(errors.mean()), "max_seconds": float(seconds.max()),
+                "team_games": len(totals), "team_games_over_three_seconds": int(seconds.gt(3).sum())}
 
     minutes = games.minutes
-    return {
+    result = {
         "fractional_rows": int(minutes.mod(1).ne(0).sum()),
-        "seconds_equal_60": int((minutes * 100).round().mod(100).eq(60).sum()),
         "as_supplied": discrepancy(minutes),
-        "as_clock": discrepancy(clock_minutes(minutes)),
     }
+    if check_clock:
+        result["seconds_equal_60"] = int((minutes * 100).round().mod(100).eq(60).sum())
+        result["as_clock"] = discrepancy(clock_minutes(minutes))
+    return result
 
 
 def audit_nba(games: pd.DataFrame, test_season: str) -> dict:
-    """Reject unexpected season sets, row losses or game-level coverage gaps before fitting."""
+    """Reject coverage inconsistent with the pinned seasons before fitting."""
     expected = (*FIT_SEASONS, test_season)
     if tuple(sorted(games.season.unique())) != expected:
         raise ValueError(f"Expected only NBA seasons {expected}.")
@@ -56,9 +59,10 @@ def audit_nba(games: pd.DataFrame, test_season: str) -> dict:
         per_team = team_games.groupby("team").size()
         per_game = team_games.groupby("game_id").size()
         regular_id = rows.game_id.str.fullmatch(r"002" + season[2:4] + r"[0-9]{5}")
-        if ((len(rows), first, last) != EXPECTED[season] or not regular_id.all()
-                or len(per_team) != 30 or not per_team.eq(82).all()
-                or len(per_game) != 1230 or not per_game.eq(2).all()
+        min_team_games = 1 if season == SEASON_TO_DATE else 82
+        if ((len(rows), first, last, len(per_game)) != EXPECTED[season] or not regular_id.all()
+                or len(per_team) != 30 or not per_team.between(min_team_games, 82).all()
+                or not per_game.eq(2).all()
                 or team_games.duplicated(["team", "game_date"]).any()):
             raise ValueError(f"Unexpected NBA coverage in {season}. Check rows, dates and team schedules.")
         result[season] = {
@@ -67,6 +71,8 @@ def audit_nba(games: pd.DataFrame, test_season: str) -> dict:
             "teams_per_game": int(per_game.min()), "game_dates": rows.game_date.nunique(),
             "scoreless_appearances": int(rows.pts.eq(0).sum()),
         }
-        if season == REPLICATION:
-            result[season]["minutes"] = minutes_audit(rows)
+        if season == SEASON_TO_DATE:
+            result[season]["max_games_per_team"] = int(per_team.max())
+        if season in (REPLICATION, SEASON_TO_DATE):
+            result[season]["minutes"] = minutes_audit(rows, check_clock=season == REPLICATION)
     return result
