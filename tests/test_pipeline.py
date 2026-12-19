@@ -38,12 +38,16 @@ def test_repeatable_demo_and_invalid_reports(tmp_path):
     pd.testing.assert_frame_equal(history, other_history)
     pd.testing.assert_frame_equal(rows, other_rows)
     assert rows.data_mode.eq("Synthetic demo").all()
-    for field in ("players", "first_scored_date", "last_scored_date", "end"):
+    for field in ("players", "scored_games", "first_scored_date", "last_scored_date", "end"):
         broken = {**repeated, "test": dict(repeated["test"])}
         del broken["test"][field]
         (root / "report.json").write_text(json.dumps(broken))
         with pytest.raises(ValueError, match="metadata"):
             load_run(root)
+    broken = {**repeated, "test": {**repeated["test"], "scored_games": 0}}
+    (root / "report.json").write_text(json.dumps(broken))
+    with pytest.raises(ValueError, match="metadata does not match"):
+        load_run(root)
     repeated["test"]["mae"]["linear"] += 1
     (root / "report.json").write_text(json.dumps(repeated))
     with pytest.raises(ValueError, match="disagree"):

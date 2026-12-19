@@ -17,10 +17,14 @@ COLUMNS = [
 ]
 BASE = "https://huggingface.co/datasets/cbratkovics/nba-game-logs"
 REVISION = "903ea37d263855a76cc4ceec93f4439aab79b114"
+FIT_SEASONS = ("2021-22", "2022-23")
+ORIGINAL = "2023-24"
+REPLICATION = "2025-26"
 DIGESTS = {
     "2021-22": "febba85ec9ad206f9e425e549535bdd657a66f6a72cbdfb1c4f596e851740ce0",
     "2022-23": "f398a553e4c92216fc2dfc4d25622470c8a62bd8254811fccb3496d4cafc553f",
     "2023-24": "5fff5e5a57dd73ea36b6610c61fb1cb182156ace89e5c8e1c7024427bb9eefc4",
+    "2025-26": "2119a573915ebcd548a290e9d2d9c509921adb85b7e01e570908f423d60cb3a3",
 }
 
 
@@ -76,7 +80,7 @@ def _demo() -> pd.DataFrame:
         "Emery Shaw", "Frankie Reed", "Gale Lin", "Hollis Lake",
     ]
     rows = []
-    for season in DIGESTS:
+    for season in (*FIT_SEASONS, ORIGINAL):
         first_day = date(int(season[:4]), 10, 21)
         for game in range(36):
             day = first_day + timedelta(days=game * 4)
@@ -90,8 +94,11 @@ def _demo() -> pd.DataFrame:
     return pd.DataFrame(rows, columns=COLUMNS)
 
 
-def load_source(mode: str, cache: Path, csv_path: Path | None = None) -> tuple[pd.DataFrame, dict]:
+def load_source(mode: str, cache: Path, csv_path: Path | None = None, *,
+                test_season: str | None = None) -> tuple[pd.DataFrame, dict]:
     """Return raw games and the provenance that will travel with the run report."""
+    if test_season is not None and (mode != "nba" or test_season not in (ORIGINAL, REPLICATION)):
+        raise ValueError("Only NBA mode supports a test season. Choose 2023-24 or 2025-26.")
     if mode == "demo":
         return _demo(), {
             "mode": mode,
@@ -131,7 +138,9 @@ def load_source(mode: str, cache: Path, csv_path: Path | None = None) -> tuple[p
     if mode != "nba":
         raise ValueError("Choose a data source from nba, csv or demo.")
 
-    seasons = [_season_file(cache, season) for season in DIGESTS]
+    # The digest inventory is not a split. Choose exactly one holdout.
+    selected = (*FIT_SEASONS, test_season or ORIGINAL)
+    seasons = [_season_file(cache, season) for season in selected]
     return pd.concat([frame for frame, _ in seasons], ignore_index=True), {
         "mode": mode,
         "label": "NBA regular season",

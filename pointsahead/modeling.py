@@ -7,6 +7,7 @@ from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error
 
 from .features import FEATURES, KEY, features
+from .nba import clock_minutes
 
 METHODS = ["baseline", "linear", "forest"]
 ROLES = ["train", "validation", "test"]
@@ -100,12 +101,13 @@ def coverage(games: pd.DataFrame, rows: pd.DataFrame) -> dict:
         "first_scored_date": rows.game_date.min().date().isoformat(),
         "last_scored_date": rows.game_date.max().date().isoformat(),
         "games": games.game_id.nunique(), "appearances": len(games),
+        "scored_games": rows.game_id.nunique(),
         "all_players": games.player_id.nunique(), "players": rows.player_id.nunique(),
         "n": len(rows), "warmups": len(games) - len(rows),
     }
 
 
-def evaluate(games: pd.DataFrame) -> tuple[dict, pd.DataFrame, pd.DataFrame]:
+def evaluate(games: pd.DataFrame, *, check_clock: bool = False) -> tuple[dict, pd.DataFrame, pd.DataFrame]:
     parts = split_seasons(games)
     train = eligible(parts["train"])
     validation = eligible(parts["validation"])
@@ -117,6 +119,11 @@ def evaluate(games: pd.DataFrame) -> tuple[dict, pd.DataFrame, pd.DataFrame]:
     test = eligible(parts["test"])
     predictions, test_scores = score(test, forecast(final, test))
     history = next_appearances(final, parts["test"])
+    if check_clock:
+        # Keep the original numeric inputs for the main run. The alternative
+        # reuses the fitted objects and is scored against the same ordered keys.
+        adjusted = parts["test"].assign(minutes=clock_minutes(parts["test"].minutes))
+        _, test_scores["clock_minutes_check"] = score(test, forecast(final, eligible(adjusted)))
     report = {
         "features": FEATURES,
         "settings": {"linear": final["linear"].get_params(), "forest": FOREST},
