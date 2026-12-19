@@ -83,6 +83,7 @@ def verdict(mae: dict) -> str:
 def overview(report: dict) -> None:
     test = report["test"]
     first, last = pd.Timestamp(test["first_scored_date"]), pd.Timestamp(test["last_scored_date"])
+    scope = "Season-to-date test set" if report["provenance"].get("season_to_date") else "Full test set"
     cards = []
     for key, name in METHODS.items():
         score = test["mae"][key]
@@ -97,7 +98,7 @@ def overview(report: dict) -> None:
         f'<div class="mast">{MARK}<span class="brand">PointsAhead</span>'
         f'<span class="mode">{MODES[report["mode"]]} &nbsp; / &nbsp; {escape(test["season"])}</span></div>'
         f'<h1>{verdict(test["mae"])}</h1>'
-        f'<div class="muted">Full test set &nbsp; · &nbsp; {test["n"]:,} appearances &nbsp; · &nbsp; '
+        f'<div class="muted">{scope} &nbsp; · &nbsp; {test["n"]:,} appearances &nbsp; · &nbsp; '
         f'{test["players"]:,} players &nbsp; · &nbsp; {first:%b %d, %Y} – {last:%b %d, %Y}</div>'
         f'<div class="scores">{"".join(cards)}</div>'
         '<div class="muted">Mean absolute error (MAE) measures how many points a forecast misses by '

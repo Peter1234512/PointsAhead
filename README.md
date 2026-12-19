@@ -4,7 +4,7 @@
 
 **Both models beat the five-game average in both held-out seasons.** Linear regression had the smallest average miss. It reduced mean absolute error by 0.163 points in 2023–24 and 0.166 points in 2025–26. The later result amounts to a 3.46% improvement, with a remaining average miss of 4.647 points.
 
-[Run locally](#run-locally) · [Repeat the later test](#repeat-the-later-test) · [Inspect a forecast](#inspect-a-forecast) · [Learning guide](LEARNING_GUIDE.md) · [Exercises](EXERCISES.md) · [Interview questions](INTERVIEW_PREP.md)
+[Run locally](#run-locally) · [2026–27 season to date](#202627-season-to-date) · [Inspect a forecast](#inspect-a-forecast) · [Learning guide](LEARNING_GUIDE.md) · [Exercises](EXERCISES.md) · [Interview questions](INTERVIEW_PREP.md)
 
 ## Results
 
@@ -47,6 +47,25 @@ POINTSAHEAD_RUN=runs/nba-2025-26 .venv/bin/python -m streamlit run app.py --serv
 ```
 
 The replication reads only 2021–22, 2022–23 and 2025–26. It writes a separate database, report, player history and predictions under `runs/nba-2025-26/`. Use the default output locations to keep both runs. The same model settings apply to both runs. Completed appearances update that player’s subsequent inputs within the season. No test result changes the fitted models.
+
+### 2026–27 season to date
+
+Build the separate NBA snapshot for games the provider recorded through December 18, 2026. The pin keeps this run reproducible as more games are played. The dashboard shows the snapshot cutoff.
+
+```sh
+.venv/bin/python -m pointsahead nba --test-season 2026-27
+POINTSAHEAD_RUN=runs/nba-2026-27 .venv/bin/python -m streamlit run app.py --server.port 8504
+```
+
+Open [the season-to-date dashboard](http://127.0.0.1:8504). The file covers October 20 through December 18, with 8,975 appearances by 499 players across 407 games. It uses the original 2021–22 and 2022–23 fitting data. After the five-appearance warmup, all three methods scored the same 6,610 appearances by 444 players across 337 games, from October 30 through December 18.
+
+| Method | Season-to-date MAE | Difference from baseline |
+| --- | ---: | ---: |
+| Previous five appearances | 4.802421 | 0.000000 |
+| Linear regression | 4.634342 | −0.168078 |
+| Random forest | 4.640111 | −0.162309 |
+
+The file uses decimal minutes as supplied. Six of the 814 team-game minute totals differ from the expected regulation or overtime total by more than three seconds, with a largest discrepancy of 8 minutes 53 seconds. Treat the results as preliminary and the coverage as provider-reported. [Pinned dataset card](https://huggingface.co/datasets/cbratkovics/nba-game-logs/blob/81a904679f97e29089ccba82cb2b2e933438a10f/README.md) · [File metadata](https://huggingface.co/api/datasets/cbratkovics/nba-game-logs/tree/81a904679f97e29089ccba82cb2b2e933438a10f/game_logs)
 
 ### Offline demo
 
@@ -159,7 +178,7 @@ The [2025–26 raw Parquet file](https://huggingface.co/datasets/cbratkovics/nba
 | 2023–24 | Oct 24, 2023 – Apr 14, 2024 | 26,095 / 26,095 | 570 | 1,230 |
 | 2025–26 | Oct 21, 2025 – Apr 12, 2026 | 26,648 / 26,648 | 582 | 1,230 |
 
-Every selected season had 30 teams playing 82 games apiece, two teams per game and regular-season IDs. There were no duplicate player-game keys, ambiguous player dates or cleaning losses. The later file retained 2,939 scoreless appearances. All 44 players with at most five appearances in that season lacked enough history for a scored forecast. These checks show no game-level gaps, though they cannot prove every individual appearance was recorded. The provider lists seven missing games in 2024–25, which neither run uses.
+Every completed season used in the historical tests had 30 teams playing 82 games apiece, two teams per game and regular-season IDs. There were no duplicate player-game keys, ambiguous player dates or cleaning losses. The later file retained 2,939 scoreless appearances. All 44 players with at most five appearances in that season lacked enough history for a scored forecast. These checks show no game-level gaps in the historical runs, though they cannot prove every individual appearance was recorded. The provider lists seven missing games in 2024–25, which the runs exclude.
 
 ### Why the minutes field matters
 
