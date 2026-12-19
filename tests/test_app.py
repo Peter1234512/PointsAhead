@@ -1,0 +1,107 @@
+"""Offline interactions against saved output from a real synthetic run."""
+
+from pathlib import Path
+from shutil import copytree
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from pointsahead.artifacts import load_run
+from pointsahead.pipeline import build
+from pointsahead.ui import verdict
+
+APP = Path(__file__).resolve().parents[1] / "app.py"
+
+
+@pytest.fixture(scope="module")
+def demo(tmp_path_factory):
+    root = tmp_path_factory.mktemp("dashboard") / "demo"
+    build("demo", root)
+    return root
+
+
+@pytest.fixture
+def app(monkeypatch, demo):
+    monkeypatch.setenv("POINTSAHEAD_RUN", str(demo))
+    page = AppTest.from_file(str(APP), default_timeout=15).run()
+    assert not page.exception and not page.error
+    return page
+
+
+def test_player_game_and_errors(app, demo):
+    report, history, predictions = load_run(demo)
+    headline = app.markdown[0].value
+    assert "Synthetic demo" in headline
+    assert all(f"{mae:.3f}" in headline for mae in report["test"]["mae"].values())
+    player = app.selectbox(key="player")
+    chosen = next(name for name in player.options if name != player.value)
+    player.select(chosen).run()
+    app.selectbox(key="method").select("Random forest").run()
+    app.selectbox(key="inspect").select_index(2).run()
+    assert not app.exception and not app.error
+    scores = predictions[predictions.player_name == chosen].sort_values("game_date")
+    game = scores.iloc[-3]
+    preceding = history[(history.player_name == chosen) &
+                        (history.game_date < game.game_date)].tail(5)
+    assert any(str(game.game_id) in item.value for item in app.caption)
+    replay = app.tabs[0]
+    text = " ".join(item.value for item in replay.markdown)
+    for date in preceding.game_date:
+        assert date.strftime("%b %d") in text
+    assert f"{preceding.pts.mean():.1f}" in text
+    assert f"{game.forest:.2f}" in text
+    assert f"{game.forest_error:.2f}" in text
+    table = app.dataframe[0].value
+    assert table["Absolute error"].is_monotonic_decreasing
+    assert len(table) == len(scores)
+    assert table["Absolute error"].mean() == pytest.approx(scores.forest_error.mean())
+
+
+def test_range_and_as_of(app, demo):
+    _, history, predictions = load_run(demo)
+    name = app.selectbox(key="player").value
+    games = history[history.player_name == name].sort_values("game_date")
+    first_evaluated = predictions[predictions.player_name == name].sort_values("game_date").iloc[0]
+    early = games.game_date.iloc[0].date()
+    app.date_input(key="range").set_value((early, early)).run()
+    app.date_input(key="as_of").set_value(early).run()
+    assert not app.exception
+    assert any("No evaluated appearances" in item.value for item in app.info)
+    assert any("Five completed appearances" in item.value for item in app.info)
+    assert not app.dataframe
+    app.date_input(key="as_of").set_value(games.game_date.iloc[4].date()).run()
+    assert not app.exception
+    assert any(f"{first_evaluated.linear:.2f} pts" in item.value for item in app.tabs[1].markdown)
+    date = first_evaluated.game_date.date()
+    app.date_input(key="range").set_value((date, date)).run()
+    assert not app.exception
+    assert len(app.dataframe[0].value) == 1
+    assert len(app.selectbox(key="inspect").options) == 1
+
+
+def test_missing_run_explains_recovery(tmp_path, monkeypatch):
+    monkeypatch.setenv("POINTSAHEAD_RUN", str(tmp_path / "absent"))
+    page = AppTest.from_file(str(APP), default_timeout=15).run()
+    assert not page.exception
+    assert "missing" in page.error[0].value
+    assert "python -m pointsahead demo" in page.code[-1].value
+    assert not page.selectbox
+
+
+def test_verdict_allows_a_baseline_win_or_tie():
+    assert "beats both" in verdict({"baseline": 2, "linear": 3, "forest": 4})
+    assert "tie" in verdict({"baseline": 3, "linear": 2, "forest": 2})
+
+
+def test_stale_snapshot_does_not_reuse_cached_scores(tmp_path, monkeypatch, demo):
+    root = copytree(demo, tmp_path / "stale")
+    monkeypatch.setenv("POINTSAHEAD_RUN", str(root))
+    page = AppTest.from_file(str(APP), default_timeout=15).run()
+    assert page.selectbox and not page.error
+    # Mimic an interrupted rebuild after the first successful display.
+    (root / "predictions.parquet").write_bytes(b"partial file")
+    page.run()
+    assert not page.exception
+    assert "out of date" in page.error[0].value
+    assert "predictions.parquet" in page.text[0].value
+    assert not page.selectbox and not page.dataframe
