@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from pointsahead.artifacts import load_run, run_token
+from pointsahead.refresh_audit import comparisons
 from pointsahead.snapshots import DEMO_BUNDLE, load_bundled_demo, selected_run
 from pointsahead.ui import METHODS, STYLE, numbers, overview, panel, recent_five, trend
 
@@ -98,6 +99,32 @@ def error_log(rows, method):
     })
 
 
+def refresh_details(report):
+    summary = report["refresh"]
+    pin = report["provenance"]["files"][-1]
+    minutes = report["audit"]["seasons"][report["test"]["season"]]["minutes"]
+    totals = minutes["as_supplied"]
+    previous = summary["vs_previous"]
+    change = previous["delta"]
+    with st.expander(f"Refresh · {change['games']:+,} games and {change['appearances']:+,} appearances "
+                     f"since the prior snapshot · {len(minutes['discrepancies'])} flagged team totals"):
+        st.caption(f"Provider revision `{pin['revision']}` · Retrieved {pin['retrieved_at'][:10]} UTC")
+        for label, comparison in comparisons(summary):
+            delta = comparison["delta"]
+            st.write(f"**{label}** · {comparison['cutoff']} · `{comparison['revision'][:10]}` · "
+                     f"{delta['games']:+,} games · {delta['appearances']:+,} appearances · "
+                     f"{delta['players']:+,} players · {delta['scored']:+,} scored appearances · "
+                     f"{comparison['corrected_appearances']:,} corrections")
+        st.caption(f"{totals['team_games_over_three_seconds']} of {totals['team_games']:,} team totals "
+                   f"differ by over three seconds. Largest absolute difference {totals['max_seconds']:g}s. "
+                   "A negative difference means fewer minutes than expected.")
+        if minutes["discrepancies"]:
+            st.dataframe(pd.DataFrame(minutes["discrepancies"]).rename(columns={
+                "date": "Date", "game_id": "Game ID", "team": "Team", "actual_minutes": "Minutes",
+                "expected_minutes": "Expected minutes", "difference_seconds": "Difference (s)",
+            }), hide_index=True, width="stretch")
+
+
 def main():
     st.set_page_config(page_title="PointsAhead · Scoring forecasts", layout="wide")
     st.html(STYLE)
@@ -123,6 +150,8 @@ def main():
         st.info("Synthetic demo · All names and scores are invented. These results say nothing about NBA accuracy.")
     if report["provenance"].get("season_to_date"):
         st.info(f"Season-to-date snapshot · Completed games through {report['test']['end']}.")
+    if "refresh" in report:
+        refresh_details(report)
     panel("<h2>Player explorer</h2>")
     bounds = tuple(pd.Timestamp(report["test"][key]).date() for key in ("start", "end"))
     name, player, method, dates = controls(history, predictions, bounds, report["mode"])
