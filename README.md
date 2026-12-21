@@ -78,6 +78,8 @@ POINTSAHEAD_RUN=runs/demo .venv/bin/python -m streamlit run app.py --server.port
 
 Open [the synthetic demo](http://127.0.0.1:8502). Its scores are useful for testing only. A failed NBA download produces an error and never substitutes demo data.
 
+For Streamlit Community Cloud, use `main` and the `app.py` entry point. A clean checkout with no configured run opens the labeled, bundled synthetic demo. The bundle contains only the synthetic report and display tables, so the dashboard can start after a reboot without downloading data or fitting a model. Rebuild it offline with `python -m pointsahead.snapshots` after changing the pipeline. Existing local runs are selected with `POINTSAHEAD_RUN`. An explicitly configured missing run shows an error.
+
 ### Authorized local CSV
 
 Use a UTF-8 file containing exactly three chronologically ordered, non-overlapping regular seasons. Rows can arrive in any order. Additional columns are ignored. A fictional row illustrates the required header and formats.
@@ -95,6 +97,18 @@ Save the authorized file as `data/games.csv`. Each season must contain at least 
 .venv/bin/python -m pointsahead csv --csv data/games.csv
 POINTSAHEAD_RUN=runs/csv .venv/bin/python -m streamlit run app.py --server.port 8502
 ```
+
+## Local MCP server
+
+The read-only MCP server offers `get_run_summary`, `find_players`, and `get_next_appearance_forecast`. It reads the same saved run or bundled demo as the dashboard. Forecasts use the last completed game as of the supplied date.
+
+```sh
+python3.14 -m venv .venv-mcp
+.venv-mcp/bin/python -m pip install -r requirements-mcp.txt
+codex mcp add pointsahead -- "$PWD/.venv-mcp/bin/python" "$PWD/mcp_server.py"
+```
+
+Run those commands from the repo root. To use an existing NBA snapshot in Codex, give `codex mcp add` the option `--env POINTSAHEAD_RUN=/absolute/path/to/the/run` before `--`. A local client launches the server over standard input and output. The Streamlit deployment serves the dashboard.
 
 ## Inspect a forecast
 

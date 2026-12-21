@@ -88,6 +88,15 @@ def test_missing_run_explains_recovery(tmp_path, monkeypatch):
     assert not page.selectbox
 
 
+def test_clean_cloud_checkout_opens_bundled_demo(tmp_path, monkeypatch):
+    monkeypatch.delenv("POINTSAHEAD_RUN", raising=False)
+    monkeypatch.setattr("pointsahead.snapshots.DEFAULT_RUN", tmp_path / "nba")
+    page = AppTest.from_file(str(APP), default_timeout=15).run()
+    assert not page.exception and not page.error
+    assert any("Synthetic demo" in item.value for item in page.info)
+    assert len(page.selectbox(key="player").options) == 8
+
+
 def test_verdict_allows_a_baseline_win_or_tie():
     assert "beats both" in verdict({"baseline": 2, "linear": 3, "forest": 4})
     assert "tie" in verdict({"baseline": 3, "linear": 2, "forest": 2})

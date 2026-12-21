@@ -1,12 +1,13 @@
 """Run with streamlit run app.py. Training happens only in the command line pipeline."""
 
-import os
 from pathlib import Path
+from zipfile import BadZipFile
 
 import pandas as pd
 import streamlit as st
 
 from pointsahead.artifacts import load_run, run_token
+from pointsahead.snapshots import DEMO_BUNDLE, load_bundled_demo, selected_run
 from pointsahead.ui import METHODS, STYLE, numbers, overview, panel, recent_five, trend
 
 
@@ -14,6 +15,11 @@ from pointsahead.ui import METHODS, STYLE, numbers, overview, panel, recent_five
 def saved_run(root: Path, token: str):
     """Invalidate the cache when any of the saved artifacts changes."""
     return load_run(root)
+
+
+@st.cache_data(show_spinner=False, max_entries=1)
+def bundled_demo(modified_ns: int):
+    return load_bundled_demo()
 
 
 def controls(history, predictions, bounds, mode):
@@ -95,10 +101,13 @@ def error_log(rows, method):
 def main():
     st.set_page_config(page_title="PointsAhead · Scoring forecasts", layout="wide")
     st.html(STYLE)
-    root = Path(os.environ.get("POINTSAHEAD_RUN", "runs/nba"))
+    root = selected_run()
     try:
-        report, history, predictions = saved_run(root, run_token(root))
-    except (OSError, ValueError) as exc:
+        if root is None:
+            report, history, predictions = bundled_demo(DEMO_BUNDLE.stat().st_mtime_ns)
+        else:
+            report, history, predictions = saved_run(root, run_token(root))
+    except (OSError, ValueError, BadZipFile) as exc:
         st.title("PointsAhead")
         st.error("The saved run is missing, unreadable or out of date.")
         st.text(str(exc))
