@@ -2,6 +2,7 @@
 
 import asyncio
 from pathlib import Path
+from shutil import copy2, copytree, ignore_patterns
 import sys
 
 import pytest
@@ -13,10 +14,16 @@ SERVER = Path(__file__).resolve().parents[1] / "mcp_server.py"
 
 
 def test_read_only_tools_from_outside_project(tmp_path):
+    # Exercise a clean installation even when the developer has personal NBA runs.
+    checkout = tmp_path / "project"
+    copytree(SERVER.parent / "pointsahead", checkout / "pointsahead",
+             ignore=ignore_patterns("__pycache__"))
+    server = copy2(SERVER, checkout)
+
     async def check():
         config = mcp.StdioServerParameters(
             command=sys.executable,
-            args=[str(SERVER)],
+            args=[str(server)],
             cwd=tmp_path,
         )
         async with stdio_client(config) as (reader, writer):

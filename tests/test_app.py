@@ -8,6 +8,7 @@ from streamlit.testing.v1 import AppTest
 
 from pointsahead.artifacts import load_run
 from pointsahead.pipeline import build
+from pointsahead.public_season import load_public_season
 from pointsahead.ui import verdict
 
 APP = Path(__file__).resolve().parents[1] / "app.py"
@@ -88,17 +89,54 @@ def test_missing_run_explains_recovery(tmp_path, monkeypatch):
     assert not page.selectbox
 
 
-def test_clean_cloud_checkout_opens_bundled_demo(tmp_path, monkeypatch):
+def test_clean_cloud_checkout_shows_full_roster_and_optional_demo(tmp_path, monkeypatch):
     monkeypatch.delenv("POINTSAHEAD_RUN", raising=False)
     monkeypatch.setattr("pointsahead.snapshots.DEFAULT_RUN", tmp_path / "nba")
     page = AppTest.from_file(str(APP), default_timeout=15).run()
     assert not page.exception and not page.error
+    season = load_public_season()
+    roster = page.selectbox(key="nba_player")
+    assert len(roster.options) == season["test"]["all_players"] > 400
+    assert roster.value == "Stephen Curry"
+    curry = next(p for p in season["players"] if p["name"] == roster.value)
+    table = page.dataframe[0].value
+    assert len(table) == curry["appearances"]
+    assert table["Linear regression"].count() == curry["appearances"] - 5
+    assert table["Box score"].iloc[0].endswith(f"/{curry['games'][-1]['game_id']}/box-score")
+    for n in (1, 5, 6):
+        player = next(p for p in season["players"] if p["appearances"] == n)
+        roster.select(player["name"]).run()
+        assert not page.exception and not page.error
+        assert len(page.dataframe[0].value) == n
+        assert page.dataframe[0].value["Linear regression"].count() == max(n - 5, 0)
+        assert bool(page.info) == (n < 5)
+    page.radio(key="dataset").set_value("Synthetic demo").run()
     assert any("Synthetic demo" in item.value for item in page.info)
     assert "2026-27" in page.markdown[0].value
     assert any("Fictional season-to-date snapshot through 2026-12-19" in item.value for item in page.caption)
     assert any(item.label == "Demo refresh · +2 fictional games" for item in page.expander)
     assert page.selectbox(key="inspect").value.startswith("Dec 19, 2026")
     assert len(page.selectbox(key="player").options) == 8
+
+
+def test_public_player_summaries_reconcile_with_overall_season():
+    season = load_public_season()
+    players, test = season["players"], season["test"]
+    assert len({p["id"] for p in players}) == test["all_players"]
+    assert sum(p["appearances"] for p in players) == test["appearances"]
+    assert len({g["game_id"] for p in players for g in p["games"]}) == test["games"]
+    scored = [p for p in players if p["mae"] is not None]
+    assert len(scored) == test["players"]
+    assert sum(p["appearances"] - 5 for p in scored) == test["n"]
+    for m in ("baseline", "linear", "forest"):
+        error_sum = sum((p["appearances"] - 5) * p["mae"][m] for p in scored)
+        assert error_sum / test["n"] == pytest.approx(test["mae"][m])
+    for p in players:
+        assert len(p["games"]) == p["appearances"]
+        assert (p["next"] is not None) == (p["appearances"] >= 5)
+        for i, g in enumerate(p["games"]):
+            assert set(g) == {"game_date", "game_id", "baseline", "linear", "forest"}
+            assert all((g[m] is not None) == (i >= 5) for m in ("baseline", "linear", "forest"))
 
 
 def test_verdict_allows_a_baseline_win_or_tie():
