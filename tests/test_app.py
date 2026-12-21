@@ -94,6 +94,10 @@ def test_clean_cloud_checkout_opens_bundled_demo(tmp_path, monkeypatch):
     page = AppTest.from_file(str(APP), default_timeout=15).run()
     assert not page.exception and not page.error
     assert any("Synthetic demo" in item.value for item in page.info)
+    assert "2026-27" in page.markdown[0].value
+    assert any("Fictional season-to-date snapshot through 2026-12-19" in item.value for item in page.caption)
+    assert any(item.label == "Demo refresh · +2 fictional games" for item in page.expander)
+    assert page.selectbox(key="inspect").value.startswith("Dec 19, 2026")
     assert len(page.selectbox(key="player").options) == 8
 
 
