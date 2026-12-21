@@ -8,7 +8,7 @@ import streamlit as st
 
 from pointsahead.artifacts import load_run, run_token
 from pointsahead.refresh_audit import comparisons
-from pointsahead.snapshots import DEMO_BUNDLE, load_bundled_demo, selected_run
+from pointsahead.snapshots import HOSTED_DEMO_BUNDLE, load_bundled_demo, selected_run
 from pointsahead.ui import METHODS, STYLE, numbers, overview, panel, recent_five, trend
 
 
@@ -20,7 +20,7 @@ def saved_run(root: Path, token: str):
 
 @st.cache_data(show_spinner=False, max_entries=1)
 def bundled_demo(modified_ns: int):
-    return load_bundled_demo()
+    return load_bundled_demo(HOSTED_DEMO_BUNDLE)
 
 
 def controls(history, predictions, bounds, mode):
@@ -131,7 +131,7 @@ def main():
     root = selected_run()
     try:
         if root is None:
-            report, history, predictions = bundled_demo(DEMO_BUNDLE.stat().st_mtime_ns)
+            report, history, predictions = bundled_demo(HOSTED_DEMO_BUNDLE.stat().st_mtime_ns)
         else:
             report, history, predictions = saved_run(root, run_token(root))
     except (OSError, ValueError, BadZipFile) as exc:
@@ -147,8 +147,15 @@ def main():
 
     overview(report)
     if report["mode"] == "demo":
-        st.info("Synthetic demo · All names and scores are invented. These results say nothing about NBA accuracy.")
-    if report["provenance"].get("season_to_date"):
+        st.info("Synthetic demo · All players, games and scores are invented.")
+    demo_refresh = report.get("demo_refresh")
+    if demo_refresh:
+        cutoff = report["test"]["end"]
+        st.caption(f"Fictional season-to-date snapshot through {cutoff}.")
+        with st.expander(f"Demo refresh · +{demo_refresh['added_games']} fictional games"):
+            st.write(f"From {demo_refresh['previous_cutoff']} through {cutoff}, the demo added "
+                     f"{demo_refresh['added_appearances']} fictional player appearances.")
+    elif report["provenance"].get("season_to_date"):
         st.info(f"Season-to-date snapshot · Completed games through {report['test']['end']}.")
     if "refresh" in report:
         refresh_details(report)

@@ -1,5 +1,6 @@
 """Select a configured saved run or read the packaged synthetic demo."""
 
+import argparse
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -10,11 +11,12 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import pandas as pd
 
-from .artifacts import REPORT, code_id, load_run
+from .artifacts import REPORT, code_id, load_run, save_run
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_RUN = PROJECT_ROOT / "runs" / "nba"
 DEMO_BUNDLE = Path(__file__).with_name("demo_snapshot.zip")
+HOSTED_DEMO_BUNDLE = Path(__file__).with_name("season_demo_snapshot.zip")
 TABLES = ("history.parquet", "predictions.parquet")
 
 
@@ -46,19 +48,59 @@ def load_bundled_demo(path: Path = DEMO_BUNDLE) -> tuple[dict, pd.DataFrame, pd.
     return report, tables[0], tables[1]
 
 
-def build_bundled_demo() -> None:
+def _build_hosted_demo(root: Path) -> None:
+    from .data import clean_games, load_source, write_games
+    from .modeling import evaluate
+    from .sources import ORIGINAL, SEASON_TO_DATE
+
+    raw, provenance = load_source("demo", root)
+    holdout = raw.season.eq(ORIGINAL)
+    dates = pd.to_datetime(raw.loc[holdout, "game_date"])
+    dates = dates + (pd.Timestamp("2026-10-20") - dates.min())
+    raw.loc[holdout, "game_date"] = dates.dt.strftime("%Y-%m-%d")
+    raw.loc[holdout, "game_id"] = raw.loc[holdout, "game_id"].str.replace(ORIGINAL, SEASON_TO_DATE)
+    raw.loc[holdout, "season"] = SEASON_TO_DATE
+    raw = raw.loc[~holdout | raw.game_date.le("2026-12-19")]
+
+    games, audit = clean_games(raw)
+    results, history, predictions = evaluate(games)
+    previous_cutoff = pd.Timestamp("2026-12-11")
+    added = history.loc[history.game_date.gt(previous_cutoff)]
+    report = {
+        "mode": "demo",
+        "provenance": {**provenance, "season_to_date": True},
+        "audit": audit,
+        "demo_refresh": {
+            "previous_cutoff": previous_cutoff.date().isoformat(),
+            "added_games": added.game_id.nunique(),
+            "added_appearances": len(added),
+        },
+        **results,
+    }
+    write_games(root / "games.sqlite", games)
+    save_run(root, report, history, predictions)
+    load_run(root)
+
+
+def build_bundled_demo(*, hosted: bool = False) -> None:
     from .pipeline import build
 
-    with TemporaryDirectory(prefix=".pointsahead-demo-", dir=DEMO_BUNDLE.parent) as directory:
+    destination = HOSTED_DEMO_BUNDLE if hosted else DEMO_BUNDLE
+    with TemporaryDirectory(prefix=".pointsahead-demo-", dir=destination.parent) as directory:
         root = Path(directory)
-        build("demo", root)
-        staged = root / DEMO_BUNDLE.name
+        if hosted:
+            _build_hosted_demo(root)
+        else:
+            build("demo", root)
+        staged = root / destination.name
         with ZipFile(staged, "w", compression=ZIP_DEFLATED) as bundle:
             for name in (REPORT, *TABLES):
                 bundle.write(root / name, arcname=name)
         load_bundled_demo(staged)
-        staged.replace(DEMO_BUNDLE)
+        staged.replace(destination)
 
 
 if __name__ == "__main__":
-    build_bundled_demo()
+    parser = argparse.ArgumentParser(description="Rebuild a PointsAhead synthetic demo bundle.")
+    parser.add_argument("--hosted", action="store_true", help="rebuild the hosted season-to-date demo")
+    build_bundled_demo(hosted=parser.parse_args().hosted)

@@ -106,7 +106,7 @@ POINTSAHEAD_RUN=runs/demo .venv/bin/python -m streamlit run app.py --server.port
 
 Open [the synthetic demo](http://127.0.0.1:8502). Its scores are useful for testing only. A failed NBA download produces an error and never substitutes demo data.
 
-For Streamlit Community Cloud, use `main` and the `app.py` entry point. A clean checkout with no configured run opens the labeled, bundled synthetic demo. The bundle contains only the synthetic report and display tables, so the dashboard can start after a reboot without downloading data or fitting a model. Rebuild it offline with `python -m pointsahead.snapshots` after changing the pipeline. Existing local runs are selected with `POINTSAHEAD_RUN`. An explicitly configured missing run shows an error.
+The [hosted dashboard](https://pointsahead-aaw4jvtxplrdt3bkfjdvwr.streamlit.app/) uses `main` and the `app.py` entry point. A clean checkout opens a fictional 2026–27 season-to-date snapshot with eight invented players, the replay and forecast views, and a demo refresh comparison. The bundle contains the synthetic report and display tables so it can start offline. Use `python -m pointsahead.snapshots --hosted` to rebuild the hosted bundle and `python -m pointsahead.snapshots` to rebuild the standard demo bundle. Select a saved local run with `POINTSAHEAD_RUN`. An explicitly configured missing run shows an error.
 
 ### Authorized local CSV
 
