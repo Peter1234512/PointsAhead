@@ -1,5 +1,6 @@
-"""Offline interactions against saved output from a real synthetic run."""
+"""Offline interactions against synthetic and published NBA snapshots."""
 
+import json
 from pathlib import Path
 from shutil import copytree
 
@@ -103,6 +104,8 @@ def test_clean_cloud_checkout_shows_full_roster_and_optional_demo(tmp_path, monk
     assert len(table) == curry["appearances"]
     assert table["Linear regression"].count() == curry["appearances"] - 5
     assert table["Box score"].iloc[0].endswith(f"/{curry['games'][-1]['game_id']}/box-score")
+    chart = json.loads(page.get("vega_lite_chart")[0].proto.spec)
+    assert chart["encoding"]["x"]["scale"]["type"] == "utc"
     for n in (1, 5, 6):
         player = next(p for p in season["players"] if p["appearances"] == n)
         roster.select(player["name"]).run()
