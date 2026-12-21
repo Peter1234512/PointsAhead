@@ -1,5 +1,6 @@
 """Run with streamlit run app.py. Training happens only in the command line pipeline."""
 
+from collections import Counter
 from pathlib import Path
 from zipfile import BadZipFile
 
@@ -7,6 +8,7 @@ import pandas as pd
 import streamlit as st
 
 from pointsahead.artifacts import load_run, run_token
+from pointsahead.public_season import PUBLIC_SEASON, load_public_season
 from pointsahead.refresh_audit import comparisons
 from pointsahead.snapshots import HOSTED_DEMO_BUNDLE, load_bundled_demo, selected_run
 from pointsahead.ui import METHODS, STYLE, numbers, overview, panel, recent_five, trend
@@ -21,6 +23,66 @@ def saved_run(root: Path, token: str):
 @st.cache_data(show_spinner=False, max_entries=1)
 def bundled_demo(modified_ns: int):
     return load_bundled_demo(HOSTED_DEMO_BUNDLE)
+
+
+@st.cache_data(show_spinner=False, max_entries=1)
+def public_season(modified_ns: int):
+    return load_public_season()
+
+
+def show_public_season(season):
+    overview(season)
+    test = season["test"]
+    st.subheader("Player explorer")
+    st.caption(f"{test['all_players']:,} players · {test['appearances']:,} appearances · "
+               f"{test['games']:,} completed games through {test['end']}.")
+    counts = Counter(p["name"] for p in season["players"])
+    roster = {
+        p["name"] if counts[p["name"]] == 1 else f"{p['name']} · {p['id']}": p
+        for p in season["players"]
+    }
+    names = list(roster)
+    selected = st.selectbox("Player", names, key="nba_player",
+                            index=names.index("Stephen Curry") if "Stephen Curry" in roster else 0)
+    player = roster[selected]
+    st.caption(f"Latest team {player['team']} · Last appearance {player['last_appearance']}")
+    numbers({"Appearances": f"{player['appearances']:,}",
+             "Points per game": f"{player['points_per_game']:.1f}",
+             "Minutes per game": f"{player['minutes_per_game']:.1f}"})
+    st.link_button("Official NBA game log",
+                   f"https://www.nba.com/stats/player/{player['id']}/boxscores-traditional"
+                   f"?Season={test['season']}&SeasonType=Regular+Season")
+
+    with st.container(border=True):
+        st.subheader("Next appearance")
+        if player["next"]:
+            numbers({label: f"{player['next'][m]:.2f} pts" for m, label in METHODS.items()})
+            st.caption("Estimated points if the player appears again this season, "
+                       "using games completed through their last appearance.")
+        else:
+            st.info(f"This player has {player['appearances']} of the five appearances "
+                    "needed for a next-appearance forecast.")
+
+    with st.container(border=True):
+        st.subheader("Game log and forecasts")
+        rows = pd.DataFrame(player["games"]).rename(columns={"game_date": "Game", **METHODS})
+        rows["Game"] = pd.to_datetime(rows["Game"], utc=True)
+        rows["Box score"] = "https://www.nba.com/game/" + rows.pop("game_id") + "/box-score"
+        evaluated = rows.dropna(subset=list(METHODS.values()))
+        if player["mae"]:
+            st.caption(f"{len(evaluated)} evaluated appearances · Mean absolute error in points")
+            numbers({label: f"{player['mae'][m]:.2f}" for m, label in METHODS.items()})
+            st.line_chart(evaluated, x="Game", y=list(METHODS.values()), y_label="Forecast points")
+        st.caption("Open a box score for actual points and minutes. Pregame forecasts start "
+                   "with the sixth appearance.")
+        st.dataframe(rows.iloc[::-1], hide_index=True, width="stretch", column_config={
+            "Game": st.column_config.DateColumn(format="YYYY-MM-DD"),
+            "Box score": st.column_config.LinkColumn(display_text="NBA box score"),
+            **{label: st.column_config.NumberColumn(format="%.2f") for label in METHODS.values()},
+        })
+    st.caption(f"[Season data source](https://huggingface.co/datasets/cbratkovics/nba-game-logs/"
+               f"blob/{season['revision']}/README.md) · PointsAhead calculates season averages, "
+               "forecasts and errors from the saved run.")
 
 
 def controls(history, predictions, bounds, mode):
@@ -129,6 +191,16 @@ def main():
     st.set_page_config(page_title="PointsAhead · Scoring forecasts", layout="wide")
     st.html(STYLE)
     root = selected_run()
+    if root is None:
+        view = st.sidebar.radio("Dataset", ["NBA season", "Synthetic demo"], key="dataset")
+        if view == "NBA season":
+            try:
+                season = public_season(PUBLIC_SEASON.stat().st_mtime_ns)
+            except (OSError, EOFError, ValueError):
+                st.error("The published NBA season could not be loaded.")
+                return
+            show_public_season(season)
+            return
     try:
         if root is None:
             report, history, predictions = bundled_demo(HOSTED_DEMO_BUNDLE.stat().st_mtime_ns)

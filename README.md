@@ -6,6 +6,8 @@
 
 [Run locally](#run-locally) · [2026–27 season to date](#202627-season-to-date) · [Refresh on demand](#refresh-on-demand) · [Inspect a forecast](#inspect-a-forecast) · [Learning guide](LEARNING_GUIDE.md) · [Exercises](EXERCISES.md) · [Interview questions](INTERVIEW_PREP.md)
 
+[Open the NBA player explorer](https://pointsahead-aaw4jvtxplrdt3bkfjdvwr.streamlit.app/). Search all 499 players who appeared in the saved 2026–27 season through December 19, 2026. Each player has season scoring and minutes averages, a game log with official box-score links, and model forecasts once five appearances supply the required history.
+
 ## Results
 
 All figures are in points. Mean absolute error (MAE) averages the size of each miss. **Δ = method MAE − baseline MAE** on identical player-game keys. Negative values favor the model. Calculations use unrounded predictions and weight each appearance equally.
@@ -95,6 +97,14 @@ POINTSAHEAD_RUN="runs/refresh-2026-27/$revision" .venv/bin/python -m streamlit r
 
 Checking the same revision again verifies and reuses the archive. Its report retains the comparisons made when it was built. An explicit replay of an older saved revision leaves the latest run in place. To build from a specific provider revision again, supply `--revision` and a new archive parent with `--output`. This needs network access. Refreshes run only when invoked from the terminal.
 
+The public dashboard opens a compact summary of the December 19 games. It covers 9,054 appearances across 411 games, including 6,688 evaluated appearances by 444 players. To reproduce the published player summaries and model outputs, run the following commands. Replace the revision with a later accepted refresh to prepare a newer snapshot. Merging the updated summary into `main` updates the hosted view.
+
+```sh
+revision=24330f21a95b9d551ad826cb3e380bc4c31424c8
+.venv/bin/python -m pointsahead refresh --revision "$revision"
+.venv/bin/python -m pointsahead.public_season "runs/refresh-2026-27/$revision"
+```
+
 ### Offline demo
 
 After installing dependencies, these commands use only invented data. The demo has its own output directory, eight fictional players and a visible synthetic-data warning.
@@ -106,7 +116,7 @@ POINTSAHEAD_RUN=runs/demo .venv/bin/python -m streamlit run app.py --server.port
 
 Open [the synthetic demo](http://127.0.0.1:8502). Its scores are useful for testing only. A failed NBA download produces an error and never substitutes demo data.
 
-The [hosted dashboard](https://pointsahead-aaw4jvtxplrdt3bkfjdvwr.streamlit.app/) uses `main` and the `app.py` entry point. A clean checkout opens a fictional 2026–27 season-to-date snapshot with eight invented players, the replay and forecast views, and a demo refresh comparison. The bundle contains the synthetic report and display tables so it can start offline. Use `python -m pointsahead.snapshots --hosted` to rebuild the hosted bundle and `python -m pointsahead.snapshots` to rebuild the standard demo bundle. Select a saved local run with `POINTSAHEAD_RUN`. An explicitly configured missing run shows an error.
+On the hosted dashboard, choose **Synthetic demo** in the **Dataset** sidebar to try the detailed replay with eight invented players and a demo refresh comparison. Use `python -m pointsahead.snapshots --hosted` to rebuild this bundle and `python -m pointsahead.snapshots` to rebuild the standard offline demo. Select a saved local run with `POINTSAHEAD_RUN`. An explicitly configured missing run shows an error.
 
 ### Authorized local CSV
 
@@ -233,6 +243,6 @@ The main table and dashboard keep the original numeric interpretation. A separat
 - This is an end-of-day historical replay. It cannot confirm a fixture, predict participation or account for breaking injury news. The last postgame estimate of a season is hypothetical. It never carries into the next season.
 - The same ranking in two historical holdouts gives limited evidence about future seasons. Player appearances share game conditions and overlapping windows. The observed improvement is small, and no significance claim is made.
 - The linear estimator can produce fractional or out-of-range values. Predictions are scored without clipping or rounding. Neither model supplies an uncertainty interval.
-- The dashboard reads saved forecasts. Local NBA runs use the files you build, and a clean Streamlit Community Cloud checkout opens the bundled synthetic demo.
+- The dashboard reads saved forecasts. Local NBA runs provide the full replay from your files. The public NBA explorer publishes player summaries and predictions, with links to the official game pages for individual box scores.
 
 **AI assistance** — Codex helped design and implement the pipeline, tests, dashboard and study materials. The reported scores come from running the code on the pinned inputs. The [practice lab](EXERCISES.md) includes an independent extension for checking understanding.
