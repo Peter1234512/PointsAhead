@@ -4,6 +4,7 @@ from collections import Counter
 from pathlib import Path
 from zipfile import BadZipFile
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -72,7 +73,16 @@ def show_public_season(season):
         if player["mae"]:
             st.caption(f"{len(evaluated)} evaluated appearances · Mean absolute error in points")
             numbers({label: f"{player['mae'][m]:.2f}" for m, label in METHODS.items()})
-            st.line_chart(evaluated, x="Game", y=list(METHODS.values()), y_label="Forecast points")
+            series = evaluated.melt(id_vars="Game", value_vars=list(METHODS.values()),
+                                    var_name="Method", value_name="Forecast")
+            series["Game date"] = series.Game.dt.strftime("%Y-%m-%d")
+            chart = alt.Chart(series).mark_line(point=True).encode(
+                x=alt.X("Game:T", scale=alt.Scale(type="utc"), axis=alt.Axis(format="%b %d")),
+                y=alt.Y("Forecast:Q", title="Forecast points"),
+                color="Method:N",
+                tooltip=["Game date:N", "Method:N", alt.Tooltip("Forecast:Q", format=".2f")],
+            )
+            st.altair_chart(chart, width="stretch")
         st.caption("Open a box score for actual points and minutes. Pregame forecasts start "
                    "with the sixth appearance.")
         st.dataframe(rows.iloc[::-1], hide_index=True, width="stretch", column_config={
