@@ -4,7 +4,7 @@
 
 **Both models beat the five-game average in both held-out seasons.** Linear regression had the smallest average miss. It reduced mean absolute error by 0.163 points in 2023–24 and 0.166 points in 2025–26. The later result amounts to a 3.46% improvement, with a remaining average miss of 4.647 points.
 
-[Run locally](#run-locally) · [2026–27 season to date](#202627-season-to-date) · [Inspect a forecast](#inspect-a-forecast) · [Learning guide](LEARNING_GUIDE.md) · [Exercises](EXERCISES.md) · [Interview questions](INTERVIEW_PREP.md)
+[Run locally](#run-locally) · [2026–27 season to date](#202627-season-to-date) · [Refresh on demand](#refresh-on-demand) · [Inspect a forecast](#inspect-a-forecast) · [Learning guide](LEARNING_GUIDE.md) · [Exercises](EXERCISES.md) · [Interview questions](INTERVIEW_PREP.md)
 
 ## Results
 
@@ -66,6 +66,34 @@ Open [the season-to-date dashboard](http://127.0.0.1:8504). The file covers Octo
 | Random forest | 4.640111 | −0.162309 |
 
 The file uses decimal minutes as supplied. Six of the 814 team-game minute totals differ from the expected regulation or overtime total by more than three seconds, with a largest discrepancy of 8 minutes 53 seconds. Treat the results as preliminary and the coverage as provider-reported. [Pinned dataset card](https://huggingface.co/datasets/cbratkovics/nba-game-logs/blob/81a904679f97e29089ccba82cb2b2e933438a10f/README.md) · [File metadata](https://huggingface.co/api/datasets/cbratkovics/nba-game-logs/tree/81a904679f97e29089ccba82cb2b2e933438a10f/game_logs)
+
+### Refresh on demand
+
+Run this command whenever you want to check for more 2026–27 regular-season games.
+
+```sh
+.venv/bin/python -m pointsahead refresh
+```
+
+**December 19 check.** The provider still covered games through December 18. The new archive contained the same 407 games, 8,975 appearances, 499 players and 6,610 scored appearances. There were no corrections. Every forecast matched the frozen snapshot exactly. The [provider’s file metadata](https://huggingface.co/api/datasets/cbratkovics/nba-game-logs/tree/81a904679f97e29089ccba82cb2b2e933438a10f/game_logs) matched the downloaded 169,347 bytes and SHA-256 `72308d35c8d6db003496725b89a487b50b28bc7d49f6716adf883a9726eb40d7`.
+
+The command resolves the current dataset commit once, then uses that full revision for both the file listing and download. It checks the size and SHA-256 against the provider’s Git LFS metadata before reading the file. The verified raw season, SQLite database, predictions, history and report go in `runs/refresh-2026-27/<revision>/`. The December 18 cache and the three pinned NBA outputs stay separate. The fitting seasons, features and settings stay fixed. Only completed appearances update each player’s history.
+
+The terminal, dashboard and `report.json` compare coverage with December 18 and the previous accepted snapshot in that archive. The first refresh uses December 18 for both comparisons. A correction to an existing appearance is counted separately. The cutoff is the latest game date in the file. A provider update can arrive without advancing it.
+
+The minutes audit flags team totals more than three seconds from 240 minutes plus 25 per inferred overtime. Signed differences are supplied minus expected. On December 19 the six flags across 814 team-games were CHA −198s, IND −314s, HOU −533s, SAN −306s, WAS −248s and DEN +4s. The dashboard’s **Refresh** panel and `audit.seasons.2026-27.minutes.discrepancies` list the games and dates. The model keeps the supplied minutes.
+
+An older cutoff, lost or reassigned appearances, invalid season or schedule, implausible game totals, or failed integrity check stops the build before a new revision is saved. Both sides must agree on overtime and each total must be within 12½ minutes of the inferred total. These checks can catch partial box scores but cannot prove the provider included every game.
+
+To verify an archived revision offline and inspect it on [port 8505](http://127.0.0.1:8505), use the revision printed by the command. This example opens the December 19 check.
+
+```sh
+revision=81a904679f97e29089ccba82cb2b2e933438a10f
+.venv/bin/python -m pointsahead refresh --revision "$revision"
+POINTSAHEAD_RUN="runs/refresh-2026-27/$revision" .venv/bin/python -m streamlit run app.py --server.port 8505
+```
+
+Checking the same revision again verifies and reuses the archive. Its report retains the comparisons made when it was built. An explicit replay of an older saved revision leaves the latest run in place. To build from a specific provider revision again, supply `--revision` and a new archive parent with `--output`. This needs network access. Refreshes run only when invoked from the terminal.
 
 ### Offline demo
 
@@ -181,7 +209,7 @@ The dashboard rejects missing, stale or inconsistent run files. Rerun the matchi
 
 ## Data and limits
 
-The [pinned dataset card](https://huggingface.co/datasets/cbratkovics/nba-game-logs/blob/903ea37d263855a76cc4ceec93f4439aab79b114/README.md) identifies [Eoin Moore’s box scores](https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores) as upstream. The publisher describes personal, non-commercial portfolio use. The CC0 label covers packaging and does not override underlying NBA terms. Each run uses only three raw season files. Keep source records and generated data local.
+The [pinned dataset card](https://huggingface.co/datasets/cbratkovics/nba-game-logs/blob/903ea37d263855a76cc4ceec93f4439aab79b114/README.md) identifies [Eoin Moore’s box scores](https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores) as upstream. The publisher describes personal, non-commercial portfolio use. The CC0 label covers packaging and does not override underlying NBA terms. Each evaluation uses three seasons. Refreshes also read the pinned December 18 file to audit coverage. Keep source records and generated data local.
 
 ### Source and coverage audit
 
@@ -205,6 +233,6 @@ The main table and dashboard keep the original numeric interpretation. A separat
 - This is an end-of-day historical replay. It cannot confirm a fixture, predict participation or account for breaking injury news. The last postgame estimate of a season is hypothetical. It never carries into the next season.
 - The same ranking in two historical holdouts gives limited evidence about future seasons. Player appearances share game conditions and overlapping windows. The observed improvement is small, and no significance claim is made.
 - The linear estimator can produce fractional or out-of-range values. Predictions are scored without clipping or rounding. Neither model supplies an uncertainty interval.
-- The app serves a saved experiment on the local computer. There is no live feed or hosted service.
+- The dashboard reads saved forecasts. Local NBA runs use the files you build, and a clean Streamlit Community Cloud checkout opens the bundled synthetic demo.
 
 **AI assistance** — Codex helped design and implement the pipeline, tests, dashboard and study materials. The reported scores come from running the code on the pinned inputs. The [practice lab](EXERCISES.md) includes an independent extension for checking understanding.
