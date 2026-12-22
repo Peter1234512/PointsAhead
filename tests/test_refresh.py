@@ -206,3 +206,50 @@ def test_cli_and_dashboard_show_saved_coverage(publish, tmp_path, monkeypatch, c
     assert not page.exception and not page.error
     assert "2026-12-19" in page.info[0].value and "+15 games" in page.expander[0].label
     assert page.expander[0].dataframe[0].value["Difference (s)"].tolist() == [-60]
+
+
+def with_box_scores(frame):
+    """Invent internally consistent box scores: points equal 2 × FGM + 3PM + FTM."""
+    free_throws = 2 + frame.pts.mod(2).eq(0).astype(int)
+    field_goals = (frame.pts - 1 - free_throws) // 2
+    return frame.assign(
+        opponent="OPP", home=frame.index % 2 == 0, reb=5, oreb=1, dreb=4, ast=3, stl=1, blk=0,
+        tov=2, pf=3, fgm=field_goals, fga=field_goals + 3, fg3m=1, fg3a=3, ftm=free_throws,
+        fta=free_throws + 1, plus_minus=frame.index % 7 - 3,
+    )
+
+
+def test_public_export_carries_every_box_score(publish, tmp_path):
+    from pointsahead.public_season import GAME_FIELDS, STATS, summarize
+
+    frame = with_box_scores(sample(7))
+    publish(A, frame)
+    root, report, _ = runner.refresh(tmp_path)
+    season = summarize(root)
+    assert season["revision"] == A and season["stats"] == list(STATS)
+    assert season["refresh"] == {"status": "expanded", "cutoff": "2026-12-19"}
+    exported = pd.DataFrame([{"player_id": p["id"], **g} for p in season["players"] for g in p["games"]])
+    assert len(exported) == len(frame) == season["test"]["appearances"]
+    assert list(exported.columns[1:]) == list(GAME_FIELDS)
+    expected = frame.assign(seconds=(frame.minutes * 60).round().astype(int))
+    keys = ["player_id", "game_id"]
+    merged = exported.merge(expected, on=keys, suffixes=("", "_raw"), validate="one_to_one")
+    assert len(merged) == len(frame)
+    for column in ("team", "opponent", "home", "seconds", *STATS):
+        assert merged[column].tolist() == merged[f"{column}_raw"].tolist(), column
+    predictions = load_run(root)[2]
+    scored = merged.merge(predictions[[*keys, "linear"]], on=keys, suffixes=("", "_saved"))
+    assert len(scored) == report["test"]["n"] and (scored.linear == scored.linear_saved).all()
+
+    inconsistent = frame.assign(fgm=frame.fga + 1)
+    publish(B, inconsistent.assign(pts=frame.pts))
+    later, _, _ = runner.refresh(tmp_path, revision=B)
+    with pytest.raises(ValueError, match="inconsistent"):
+        summarize(later)
+    publish(C, sample(7))
+    bare, _, _ = runner.refresh(tmp_path, revision=C)
+    with pytest.raises(ValueError, match="box-score columns"):
+        summarize(bare)
+    (root / provider.NAME).unlink()
+    with pytest.raises(ValueError, match="accepted refresh archive"):
+        summarize(root)

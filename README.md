@@ -6,7 +6,10 @@
 
 [Run locally](#run-locally) · [2026–27 season to date](#202627-season-to-date) · [Refresh on demand](#refresh-on-demand) · [Inspect a forecast](#inspect-a-forecast) · [Learning guide](LEARNING_GUIDE.md) · [Exercises](EXERCISES.md) · [Interview questions](INTERVIEW_PREP.md)
 
-[Open the NBA player explorer](https://pointsahead-aaw4jvtxplrdt3bkfjdvwr.streamlit.app/). Search all 499 players who appeared in the saved 2026–27 season through December 19, 2026. Each player has season scoring and minutes averages, a game log with official box-score links, and model forecasts once five appearances supply the required history.
+[Open the NBA player explorer](https://pointsahead-aaw4jvtxplrdt3bkfjdvwr.streamlit.app/). It holds every box score from the 2026–27 regular season through December 20, 2026: 9,259 appearances by 500 players across 421 games.
+
+- **Player** shows per-game averages and season totals. It splits them into season, last 10, last 5, home and away. It charts actual points against the selected forecast and lists a full game log with links to the official box scores. Forecasts start once five appearances supply the required history.
+- **League stats** ranks all 500 players by points, rebounds, assists, steals, blocks and three-pointers. A table of every counting stat and shooting percentage switches between per-game and season totals and filters by name, team and games played. Select a row to open that player.
 
 ## Results
 
@@ -79,6 +82,8 @@ Run this command whenever you want to check for more 2026–27 regular-season ga
 
 **December 19 check.** The provider still covered games through December 18. The new archive contained the same 407 games, 8,975 appearances, 499 players and 6,610 scored appearances. There were no corrections. Every forecast matched the frozen snapshot exactly. The [provider’s file metadata](https://huggingface.co/api/datasets/cbratkovics/nba-game-logs/tree/81a904679f97e29089ccba82cb2b2e933438a10f/game_logs) matched the downloaded 169,347 bytes and SHA-256 `72308d35c8d6db003496725b89a487b50b28bc7d49f6716adf883a9726eb40d7`.
 
+**December 22 check.** The provider’s latest revision, `42abd6cf5293f5a6595345dc159bae2ff7de65ad`, covers games through December 20. Compared with the December 19 snapshot, it adds 10 games, 205 appearances, 1 player and 201 scored appearances, with no corrections. The [file metadata](https://huggingface.co/api/datasets/cbratkovics/nba-game-logs/tree/42abd6cf5293f5a6595345dc159bae2ff7de65ad/game_logs) matched the downloaded 173,734 bytes and SHA-256 `31b8cba4048e5ba0fe9f88a00842605e4c32a823e5bc468a12b7dd9becf70ebb`. The same six team totals remain flagged, now out of 842 team-games. December 21 games were not yet in the provider’s file.
+
 The command resolves the current dataset commit once, then uses that full revision for both the file listing and download. It checks the size and SHA-256 against the provider’s Git LFS metadata before reading the file. The verified raw season, SQLite database, predictions, history and report go in `runs/refresh-2026-27/<revision>/`. The December 18 cache and the three pinned NBA outputs stay separate. The fitting seasons, features and settings stay fixed. Only completed appearances update each player’s history.
 
 The terminal, dashboard and `report.json` compare coverage with December 18 and the previous accepted snapshot in that archive. The first refresh uses December 18 for both comparisons. A correction to an existing appearance is counted separately. The cutoff is the latest game date in the file. A provider update can arrive without advancing it.
@@ -97,10 +102,12 @@ POINTSAHEAD_RUN="runs/refresh-2026-27/$revision" .venv/bin/python -m streamlit r
 
 Checking the same revision again verifies and reuses the archive. Its report retains the comparisons made when it was built. An explicit replay of an older saved revision leaves the latest run in place. To build from a specific provider revision again, supply `--revision` and a new archive parent with `--output`. This needs network access. Refreshes run only when invoked from the terminal.
 
-The public dashboard opens a compact summary of the December 19 games. It covers 9,054 appearances across 411 games, including 6,688 evaluated appearances by 444 players. To reproduce the published player summaries and model outputs, run the following commands. Replace the revision with a later accepted refresh to prepare a newer snapshot. Merging the updated summary into `main` updates the hosted view.
+The public dashboard opens the December 22 check. It covers 9,259 appearances across 421 games, including 6,889 evaluated appearances by 444 players. Linear regression scores 4.631051 points MAE (Δ −0.164072), the random forest 4.635634 (Δ −0.159489) and the five-game average 4.795123.
+
+The published file `pointsahead/nba_player_season.json.gz` stores each appearance’s team, opponent, venue, playing time in seconds, the 16 counting stats the provider supplies and the three pregame forecasts. The export reads the verified provider file inside the refresh archive. It stops if any appearance is missing or if points or minutes disagree with the saved run. It also stops if a box score is internally inconsistent: points must equal 2 × FGM + 3PM + FTM, rebounds must equal offensive plus defensive, and makes cannot exceed attempts. To reproduce it, run the following commands. Replace the revision with a later accepted refresh to prepare a newer snapshot. Merging the updated file into `main` updates the hosted view.
 
 ```sh
-revision=24330f21a95b9d551ad826cb3e380bc4c31424c8
+revision=42abd6cf5293f5a6595345dc159bae2ff7de65ad
 .venv/bin/python -m pointsahead refresh --revision "$revision"
 .venv/bin/python -m pointsahead.public_season "runs/refresh-2026-27/$revision"
 ```
@@ -219,7 +226,7 @@ The dashboard rejects missing, stale or inconsistent run files. Rerun the matchi
 
 ## Data and limits
 
-The [pinned dataset card](https://huggingface.co/datasets/cbratkovics/nba-game-logs/blob/903ea37d263855a76cc4ceec93f4439aab79b114/README.md) identifies [Eoin Moore’s box scores](https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores) as upstream. The publisher describes personal, non-commercial portfolio use. The CC0 label covers packaging and does not override underlying NBA terms. Each evaluation uses three seasons. Refreshes also read the pinned December 18 file to audit coverage. Keep source records and generated data local.
+The [pinned dataset card](https://huggingface.co/datasets/cbratkovics/nba-game-logs/blob/903ea37d263855a76cc4ceec93f4439aab79b114/README.md) identifies [Eoin Moore’s box scores](https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores) as upstream. The publisher describes personal, non-commercial portfolio use. The CC0 label covers packaging and does not override underlying NBA terms. Each evaluation uses three seasons. Refreshes also read the pinned December 18 file to audit coverage. The hosted explorer republishes the 2026–27 box scores for that personal, non-commercial portfolio use. Keep other source records and generated data local.
 
 ### Source and coverage audit
 
@@ -243,6 +250,6 @@ The main table and dashboard keep the original numeric interpretation. A separat
 - This is an end-of-day historical replay. It cannot confirm a fixture, predict participation or account for breaking injury news. The last postgame estimate of a season is hypothetical. It never carries into the next season.
 - The same ranking in two historical holdouts gives limited evidence about future seasons. Player appearances share game conditions and overlapping windows. The observed improvement is small, and no significance claim is made.
 - The linear estimator can produce fractional or out-of-range values. Predictions are scored without clipping or rounding. Neither model supplies an uncertainty interval.
-- The dashboard reads saved forecasts. Local NBA runs provide the full replay from your files. The public NBA explorer publishes player summaries and predictions, with links to the official game pages for individual box scores.
+- The dashboard reads saved forecasts. Local NBA runs provide the full replay from your files. The public NBA explorer publishes every 2026–27 box score with its predictions, plus links to the official game pages.
 
 **AI assistance** — Codex helped design and implement the pipeline, tests, dashboard and study materials. The reported scores come from running the code on the pinned inputs. The [practice lab](EXERCISES.md) includes an independent extension for checking understanding.

@@ -8,7 +8,8 @@ import streamlit as st
 
 METHODS = {"baseline": "Five-game average", "linear": "Linear regression", "forest": "Random forest"}
 MODES = {"nba": "NBA regular season", "demo": "Synthetic demo", "csv": "Local CSV"}
-INK, TEAL, ORANGE = "#142e43", "#006f65", "#bf490f"
+# Chart marks. The teal and orange pair passes the chroma, contrast and colour-blind checks.
+INK, TEAL, ORANGE = "#142e43", "#008c7a", "#bf490f"
 
 STYLE = """
 <style>
@@ -35,13 +36,36 @@ STYLE = """
 .pa .row {display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;}
 .pa .legend {display:flex; gap:18px; flex-wrap:wrap; font-size:.85rem; font-weight:600;}
 .pa .legend span:before {content:""; display:inline-block; width:24px; vertical-align:middle;
-  border-top:3px solid #006f65; margin-right:6px;}
+  border-top:3px solid #008c7a; margin-right:6px;}
 .pa .legend span:last-child:before {border-top:3px dashed #bf490f;}
 .pa .five {display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin:10px 0;}
 .pa .five div {background:#f1f6f8; padding:9px 0; border-radius:8px; text-align:center;}
 .pa .five b {display:block; font-size:1.25rem;}
 .pa .result {display:flex; flex-wrap:wrap; gap:12px 32px; margin:8px 0;}
 .pa .result strong {display:block; font-size:1.4rem;}
+.pa .fresh {display:flex; flex-wrap:wrap; gap:6px 18px; margin:.9rem 0 .2rem; padding:10px 14px;
+  background:#e8f4f1; border-radius:10px; font-size:.9rem;}
+.pa .fresh b {color:#00594f;}
+.pa .player {display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; margin:.3rem 0 .1rem;}
+.pa .player h3 {font-size:1.6rem; font-weight:740; letter-spacing:-.03em; margin:0; padding:0;}
+.pa .tiles {display:grid; grid-template-columns:repeat(10, minmax(0, 1fr)); gap:8px; margin:.7rem 0;}
+.pa .tile {background:white; border:1px solid #d7e0e7; border-radius:11px; padding:10px 12px;}
+.pa .tile b {display:block; font-size:1.5rem; letter-spacing:-.03em; line-height:1.15;}
+.pa .tile .muted {font-size:.8rem; font-weight:650; letter-spacing:.03em;}
+.pa .leaders {display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin:.6rem 0 1rem;}
+.pa .board {background:white; border:1px solid #d7e0e7; border-radius:12px; padding:12px 14px;}
+.pa .board h4 {font-size:.95rem; margin:0 0 6px; padding:0;}
+.pa .board ol {margin:0; padding:0; list-style:none; counter-reset:rank;}
+.pa .board li {display:flex; gap:8px; padding:4px 0; border-top:1px solid #eef2f5; font-size:.9rem;}
+.pa .board li:first-child {border-top:none; font-weight:700;}
+.pa .board li:before {counter-increment:rank; content:counter(rank); color:#52687b; width:1.1em;}
+.pa .board li .nm {overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;}
+.pa .board li .tm {color:#52687b; font-size:.8rem; align-self:center;}
+.pa .board li strong {margin-left:auto; padding-left:8px;}
+@media(max-width:900px) {
+  .pa .tiles {grid-template-columns:repeat(5, minmax(0, 1fr));}
+  .pa .leaders {grid-template-columns:repeat(2, minmax(0, 1fr));}
+}
 @media(max-width:640px) {
   [data-testid="stMainBlockContainer"] {padding:3.7rem .95rem 2rem;}
   .pa .mode {margin:0; width:100%;}
@@ -51,6 +75,10 @@ STYLE = """
   .pa .num {font-size:1.36rem;}
   .pa .num small {display:block; font-size:.72rem;}
   .pa .result {gap:8px 15px;}
+  .pa .tiles {gap:5px;}
+  .pa .leaders {grid-template-columns:1fr;}
+  .pa .tile {padding:8px;}
+  .pa .tile b {font-size:1.2rem;}
 }
 </style>
 """
@@ -106,13 +134,13 @@ def overview(report: dict) -> None:
     )
 
 
-def trend(rows: pd.DataFrame, player: str, model: str) -> None:
+def trend(rows: pd.DataFrame, player: str, model: str, scope: str = "Selected range") -> None:
     label = METHODS[model]
     mae = rows[f"{model}_error"].mean()
     count = len(rows)
     panel(
         f'<div class="row"><div><strong>{escape(player)}</strong>'
-        f'<div class="muted">Selected range &nbsp; · &nbsp; {count} {"game" if count == 1 else "games"}'
+        f'<div class="muted">{scope} &nbsp; · &nbsp; {count} {"game" if count == 1 else "games"}'
         f' &nbsp; · &nbsp; {mae:.2f} pts MAE</div></div>'
         f'<div class="legend"><span>Actual</span><span>{label}</span></div></div>'
     )
@@ -161,3 +189,21 @@ def numbers(values: dict[str, str]) -> None:
     items = "".join(f'<div><span class="muted">{key}</span><strong>{val}</strong></div>'
                     for key, val in values.items())
     panel(f'<div class="result">{items}</div>')
+
+
+def stat_tiles(values: dict[str, str]) -> None:
+    """Labels and values are formatted numbers or fixed stat names."""
+    tiles = "".join(f'<div class="tile"><span class="muted">{key}</span><b>{val}</b></div>'
+                    for key, val in values.items())
+    panel(f'<div class="tiles">{tiles}</div>')
+
+
+def leader_boards(boards: dict[str, list[tuple[str, str, str]]]) -> None:
+    """Each board lists (player, team, value). Names and teams are escaped here."""
+    cards = []
+    for title, rows in boards.items():
+        items = "".join(f'<li><span class="nm">{escape(name)}</span><span class="tm">{escape(team)}</span>'
+                        f"<strong>{value}</strong></li>"
+                        for name, team, value in rows)
+        cards.append(f'<div class="board"><h4>{escape(title)}</h4><ol>{items}</ol></div>')
+    panel(f'<div class="leaders">{"".join(cards)}</div>')

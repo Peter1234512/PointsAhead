@@ -1,18 +1,20 @@
 """Run with streamlit run app.py. Training happens only in the command line pipeline."""
 
-from collections import Counter
+from functools import partial
+from html import escape
 from pathlib import Path
 from zipfile import BadZipFile
 
-import altair as alt
 import pandas as pd
 import streamlit as st
 
+from pointsahead import explorer
 from pointsahead.artifacts import load_run, run_token
 from pointsahead.public_season import PUBLIC_SEASON, load_public_season
 from pointsahead.refresh_audit import comparisons
 from pointsahead.snapshots import HOSTED_DEMO_BUNDLE, load_bundled_demo, selected_run
-from pointsahead.ui import METHODS, STYLE, numbers, overview, panel, recent_five, trend
+from pointsahead.ui import (METHODS, STYLE, leader_boards, numbers, overview, panel,
+                            recent_five, stat_tiles, trend)
 
 
 @st.cache_data(show_spinner=False, max_entries=3)
@@ -31,28 +33,76 @@ def public_season(modified_ns: int):
     return load_public_season()
 
 
-def show_public_season(season):
-    overview(season)
+VIEWS = ("Player", "League stats")
+PERCENT = ("FG%", "3P%", "FT%", "TS%")
+BOARDS = {"Points": "PTS", "Rebounds": "REB", "Assists": "AST",
+          "Steals": "STL", "Blocks": "BLK", "Three-pointers made": "3PM"}
+
+
+@st.cache_data(show_spinner=False, max_entries=1)
+def public_games(modified_ns: int):
+    return explorer.season_games(public_season(modified_ns)["players"])
+
+
+def long_date(day) -> str:
+    day = pd.Timestamp(day)
+    return f"{day:%B} {day.day}, {day.year}"
+
+
+def percent(value) -> str:
+    return "—" if pd.isna(value) else f"{value:.1f}"
+
+
+def stat_config(per_game: bool = True) -> dict:
+    """Averages to one decimal, totals as whole numbers, percentages on a 0–100 scale."""
+    number = "%.1f" if per_game else "%.0f"
+    config = {col: st.column_config.NumberColumn(format=number)
+              for col in explorer.COLUMNS if col not in ("GP", *PERCENT)}
+    config.update({col: st.column_config.NumberColumn(format="%.1f") for col in PERCENT})
+    config["+/-"] = st.column_config.NumberColumn(format="%+.1f" if per_game else "%+.0f")
+    return config
+
+
+def open_player(labels: list[str]) -> None:
+    """Runs before the next script pass, so it may set the picker and view."""
+    rows = st.session_state["league_table"].selection.rows
+    if rows:
+        st.session_state["nba_player"] = labels[rows[0]]
+        st.session_state["nba_view"] = "Player"
+
+
+def player_view(season, games):
     test = season["test"]
-    st.subheader("Player explorer")
-    st.caption(f"{test['all_players']:,} players · {test['appearances']:,} appearances · "
-               f"{test['games']:,} completed games through {test['end']}.")
-    counts = Counter(p["name"] for p in season["players"])
-    roster = {
-        p["name"] if counts[p["name"]] == 1 else f"{p['name']} · {p['id']}": p
-        for p in season["players"]
-    }
+    roster = explorer.roster(season["players"])
     names = list(roster)
-    selected = st.selectbox("Player", names, key="nba_player",
-                            index=names.index("Stephen Curry") if "Stephen Curry" in roster else 0)
+    if st.session_state.get("nba_player") not in roster:
+        st.session_state["nba_player"] = "Stephen Curry" if "Stephen Curry" in roster else names[0]
+    pick, choose = st.columns([1.4, 1])
+    selected = pick.selectbox("Player", names, key="nba_player")
+    methods = {label: key for key, label in METHODS.items()}
+    method = methods[choose.selectbox("Forecast method", list(methods), index=1, key="nba_method")]
     player = roster[selected]
-    st.caption(f"Latest team {player['team']} · Last appearance {player['last_appearance']}")
-    numbers({"Appearances": f"{player['appearances']:,}",
-             "Points per game": f"{player['points_per_game']:.1f}",
-             "Minutes per game": f"{player['minutes_per_game']:.1f}"})
-    st.link_button("Official NBA game log",
-                   f"https://www.nba.com/stats/player/{player['id']}/boxscores-traditional"
-                   f"?Season={test['season']}&SeasonType=Regular+Season")
+    rows = games[games.player == selected].sort_values("game_date")
+    line = explorer.stat_lines(rows, "player").iloc[0]
+    totals = explorer.stat_lines(rows, "player", per_game=False).iloc[0]
+    count = player["appearances"]
+    panel(f'<div class="player"><h3>{escape(player["name"])}</h3><span class="muted">'
+          f'{escape(player["team"])} &nbsp;·&nbsp; {count} {"game" if count == 1 else "games"} '
+          f'&nbsp;·&nbsp; Last appearance {long_date(player["last_appearance"])}</span></div>')
+    stat_tiles({"PTS": f"{line.PTS:.1f}", "REB": f"{line.REB:.1f}", "AST": f"{line.AST:.1f}",
+                "STL": f"{line.STL:.1f}", "BLK": f"{line.BLK:.1f}", "MIN": f"{line.MIN:.1f}",
+                "FG%": percent(line["FG%"]), "3P%": percent(line["3P%"]),
+                "FT%": percent(line["FT%"]), "+/-": f"{line['+/-']:+.1f}"})
+    st.caption(f"Per-game averages · Season totals: {totals.PTS:,.0f} points, {totals.REB:,.0f} rebounds, "
+               f"{totals.AST:,.0f} assists, {totals.STL:,.0f} steals, {totals.BLK:,.0f} blocks, "
+               f"{totals['3PM']:,.0f} three-pointers and {totals.MIN:,.0f} minutes.")
+
+    with st.container(border=True):
+        st.subheader("Splits")
+        st.dataframe(explorer.splits(rows), hide_index=True, width="stretch",
+                     column_config={"Split": st.column_config.TextColumn(pinned=True), **stat_config()})
+        st.caption("Per-game averages. Shooting percentages divide total makes by total attempts. "
+                   "TS% is true shooting: points ÷ (2 × (FGA + 0.44 × FTA)).")
 
     with st.container(border=True):
         st.subheader("Next appearance")
@@ -61,38 +111,92 @@ def show_public_season(season):
             st.caption("Estimated points if the player appears again this season, "
                        "using games completed through their last appearance.")
         else:
-            st.info(f"This player has {player['appearances']} of the five appearances "
-                    "needed for a next-appearance forecast.")
+            st.info(f"This player has {count} of the five appearances needed for a "
+                    "next-appearance forecast.")
 
-    with st.container(border=True):
-        st.subheader("Game log and forecasts")
-        rows = pd.DataFrame(player["games"]).rename(columns={"game_date": "Game", **METHODS})
-        rows["Game"] = pd.to_datetime(rows["Game"], utc=True)
-        rows["Box score"] = "https://www.nba.com/game/" + rows.pop("game_id") + "/box-score"
-        evaluated = rows.dropna(subset=list(METHODS.values()))
-        if player["mae"]:
+    evaluated = rows.dropna(subset=list(METHODS)).assign(
+        **{f"{m}_error": lambda d, m=m: (d.pts - d[m]).abs() for m in METHODS})
+    with st.container(border=True, key="trend"):
+        if evaluated.empty:
+            st.info("Pregame forecasts start with the sixth appearance. "
+                    "The game log below has every box score so far.")
+        else:
+            trend(evaluated, player["name"], method, "Season to date")
             st.caption(f"{len(evaluated)} evaluated appearances · Mean absolute error in points")
             numbers({label: f"{player['mae'][m]:.2f}" for m, label in METHODS.items()})
-            series = evaluated.melt(id_vars="Game", value_vars=list(METHODS.values()),
-                                    var_name="Method", value_name="Forecast")
-            series["Game date"] = series.Game.dt.strftime("%Y-%m-%d")
-            chart = alt.Chart(series).mark_line(point=True).encode(
-                x=alt.X("Game:T", scale=alt.Scale(type="utc"), axis=alt.Axis(format="%b %d")),
-                y=alt.Y("Forecast:Q", title="Forecast points"),
-                color="Method:N",
-                tooltip=["Game date:N", "Method:N", alt.Tooltip("Forecast:Q", format=".2f")],
-            )
-            st.altair_chart(chart, width="stretch")
-        st.caption("Open a box score for actual points and minutes. Pregame forecasts start "
-                   "with the sixth appearance.")
-        st.dataframe(rows.iloc[::-1], hide_index=True, width="stretch", column_config={
-            "Game": st.column_config.DateColumn(format="YYYY-MM-DD"),
-            "Box score": st.column_config.LinkColumn(display_text="NBA box score"),
+
+    with st.container(border=True):
+        st.subheader("Game log")
+        # Size the table to its rows so the whole season shows without an inner scrollbar.
+        st.dataframe(explorer.game_log(rows), hide_index=True, width="stretch",
+                     height=35 * (len(rows) + 1) + 3, column_config={
+            "Game": st.column_config.DateColumn(format="YYYY-MM-DD", pinned=True),
+            **{col: st.column_config.NumberColumn(format="%.1f") for col in PERCENT[:3]},
+            "+/-": st.column_config.NumberColumn(format="%+d"),
             **{label: st.column_config.NumberColumn(format="%.2f") for label in METHODS.values()},
+            "Box score": st.column_config.LinkColumn(display_text="NBA box score"),
         })
+        st.caption("Most recent first. Forecasts are pregame estimates from the five earlier "
+                   "appearances and start with the sixth game.")
+    st.link_button("Official NBA game log",
+                   f"https://www.nba.com/stats/player/{player['id']}/boxscores-traditional"
+                   f"?Season={test['season']}&SeasonType=Regular+Season")
+
+
+def league_view(season, games):
+    test = season["test"]
+    mode, search, team_pick, minimum = st.columns([0.9, 1.2, 1.2, 1.1])
+    per_game = mode.radio("Show", ["Per game", "Totals"], horizontal=True, key="league_mode") == "Per game"
+    query = search.text_input("Search players", key="league_query", placeholder="Any name")
+    teams = team_pick.multiselect("Teams", sorted(games.team.unique()), key="league_teams",
+                                  placeholder="All teams")
+    most = int(games.groupby("player").size().max())
+    floor = minimum.slider("Minimum games", 1, most, min(10, most), key="league_min")
+    table = explorer.league_table(games, season["players"], per_game=per_game)
+    table = table[table.GP.ge(floor) & (table.Team.isin(teams) if teams else True)]
+    unit = "per game" if per_game else "season total"
+    st.subheader(f"League leaders · {unit}")
+    st.caption(f"Players with at least {floor} {'game' if floor == 1 else 'games'}"
+               f"{' on ' + ', '.join(teams) if teams else ''}.")
+    if table.empty:
+        st.info("No player matches these filters. Lower the minimum games or clear the team filter.")
+        return
+    number = "{:.1f}" if per_game else "{:,.0f}"
+    leader_boards({title: [(row.Player, row.Team, number.format(row[col]))
+                           for _, row in explorer.leaders(table, col).iterrows()]
+                   for title, col in BOARDS.items()})
+
+    if query.strip():
+        table = table[table.Player.str.contains(query.strip(), case=False, regex=False)]
+    table = table.sort_values(["PTS", "Player"], ascending=[False, True]).reset_index(drop=True)
+    st.subheader("All player stats")
+    st.dataframe(table, hide_index=True, width="stretch", height=560, key="league_table",
+                 on_select=partial(open_player, table.Player.tolist()), selection_mode="single-row",
+                 column_config={"Player": st.column_config.TextColumn(pinned=True),
+                                **stat_config(per_game),
+                                "Next forecast": st.column_config.NumberColumn(format="%.1f"),
+                                "Forecast MAE": st.column_config.NumberColumn(format="%.2f")})
+    st.caption(f"{len(table):,} of {test['all_players']:,} players · Sorted by points. Select a column "
+               "heading to re-sort, or a row to open that player. Team is the latest team. "
+               "Next forecast and Forecast MAE use linear regression.")
+
+
+def show_public_season(season):
+    overview(season)
+    test = season["test"]
+    panel(f'<div class="fresh"><span><b>Season to date</b> · Completed games through '
+          f'{long_date(test["end"])}</span><span>{test["games"]:,} games</span>'
+          f'<span>{test["appearances"]:,} appearances</span><span>{test["all_players"]:,} players</span>'
+          f'<span>Box scores from provider revision {escape(season["revision"][:7])}</span></div>')
+    games = public_games(PUBLIC_SEASON.stat().st_mtime_ns)
+    view = st.radio("View", VIEWS, horizontal=True, key="nba_view", label_visibility="collapsed")
+    if view == "Player":
+        player_view(season, games)
+    else:
+        league_view(season, games)
     st.caption(f"[Season data source](https://huggingface.co/datasets/cbratkovics/nba-game-logs/"
-               f"blob/{season['revision']}/README.md) · PointsAhead calculates season averages, "
-               "forecasts and errors from the saved run.")
+               f"blob/{season['revision']}/README.md) · Box scores as published by the provider. "
+               "PointsAhead calculates averages, percentages, forecasts and errors from the saved run.")
 
 
 def controls(history, predictions, bounds, mode):
