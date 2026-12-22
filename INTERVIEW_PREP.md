@@ -179,3 +179,21 @@ It reads the saved run, shows five preceding dates and scores, and compares the 
 An as-of forecast uses completed games through a selected historical date and a model trained on earlier seasons. It assumes another appearance in the same season. It knows neither future availability nor a confirmed fixture. This makes the estimate reproducible but limits its usefulness for live roster decisions.
 
 **Follow-up** — Which dates, data mode and sample sizes would you show before someone interprets a dashboard number?
+
+### 29. How do you keep a public app current without retraining in front of users?
+
+A terminal command checks the provider for a new commit, verifies the file’s checksum and compares coverage with the last accepted snapshot. It rebuilds forecasts with the fitted settings unchanged and publishes a compressed file the app reads. Merging that file into `main` redeploys the app. Visitors only read saved numbers, so the page stays fast and every figure traces back to one provider revision. The cost is a manual step whenever new games arrive.
+
+**Follow-up** — What would you change to run the refresh on a schedule, and which failures should page someone?
+
+### 30. How do you know the published box scores match the forecasts?
+
+The export joins the provider’s box scores to the saved history on player and game IDs and stops if any appearance fails to match. It also stops if points or minutes differ from the values the models used. Each line must pass basketball arithmetic: points equal 2 × FGM + 3PM + FTM, rebounds equal offensive plus defensive, and makes never exceed attempts. App tests then confirm that league totals, player splits and game logs add up to the published file.
+
+**Follow-up** — Which of those checks would catch a provider that swapped two players’ rows in one game?
+
+### 31. Why compute shooting percentage from totals instead of averaging each game?
+
+Averaging per-game percentages gives a 1-for-1 night the same weight as a 10-for-20 night. Dividing total makes by total attempts weights each shot equally. That matches how the league reports the stat and keeps low-volume games from distorting it. Games with no attempts simply drop out instead of producing a division by zero.
+
+**Follow-up** — When could a per-game average be the more useful summary?

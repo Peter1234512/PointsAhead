@@ -2,14 +2,46 @@
 
 **Can a model beat a player’s last five scores when forecasting their next NBA appearance?**
 
+### [Open the live app →](https://pointsahead-aaw4jvtxplrdt3bkfjdvwr.streamlit.app/)
+
+Browse every box score from the 2026–27 NBA regular season through December 20, 2026, with next-game scoring forecasts for each player. It runs in the browser with nothing to install.
+
+[![PointsAhead player page showing Stephen Curry’s season averages, splits and forecasts](docs/player-view.png)](https://pointsahead-aaw4jvtxplrdt3bkfjdvwr.streamlit.app/)
+
 **Both models beat the five-game average in both held-out seasons.** Linear regression had the smallest average miss. It reduced mean absolute error by 0.163 points in 2023–24 and 0.166 points in 2025–26. The later result amounts to a 3.46% improvement, with a remaining average miss of 4.647 points.
 
-[Run locally](#run-locally) · [2026–27 season to date](#202627-season-to-date) · [Refresh on demand](#refresh-on-demand) · [Inspect a forecast](#inspect-a-forecast) · [Learning guide](LEARNING_GUIDE.md) · [Exercises](EXERCISES.md) · [Interview questions](INTERVIEW_PREP.md)
+[Live app](https://pointsahead-aaw4jvtxplrdt3bkfjdvwr.streamlit.app/) · [Run locally](#run-locally) · [2026–27 season to date](#202627-season-to-date) · [Refresh on demand](#refresh-on-demand) · [Inspect a forecast](#inspect-a-forecast) · [Learning guide](LEARNING_GUIDE.md) · [Exercises](EXERCISES.md) · [Interview questions](INTERVIEW_PREP.md)
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Prediction** | Points a player will score in their next regular-season appearance |
+| **Methods** | Five-game average (baseline), linear regression and random forest |
+| **Evaluation** | Whole-season holdouts: 2023–24, a 2025–26 replication and the 2026–27 season to date |
+| **Result** | Linear regression lowers the average miss by about 0.16 points in every holdout. 2026–27: 4.631 vs 4.795 points MAE |
+| **Data** | Pinned, checksum-verified NBA box scores. 2026–27 covers 9,259 appearances by 500 players across 421 games |
+| **Stack** | Python 3.14 · pandas · scikit-learn · SQLite · Parquet · Altair · Streamlit · pytest · MCP |
+| **Quality** | 103 automated tests: data validation, leakage, scoring, refreshes and the app itself |
+
+## What this project demonstrates
+
+- **Leakage-safe features.** Each forecast uses only games completed before tipoff. Tests change future scores and confirm that earlier forecasts stay fixed while later ones update.
+- **Fair evaluation.** Model settings were fixed in advance. Whole seasons are held out, all three methods are scored on identical player-game keys, and the result is replicated on a second season.
+- **Data integrity.** Downloads are pinned to provider commits and checked against published SHA-256 digests. Imports stop on duplicates, conflicting records, partial box scores or a provider rollback.
+- **Reproducibility.** Every run saves a report with input hashes, package versions and file digests. A clean rebuild reproduces the published forecasts exactly.
+- **A deployed product.** A Streamlit app with player pages, league leaderboards and a full stats table. It is tested with Streamlit’s app-testing framework and checked in a browser at desktop and phone widths.
+
+## Live app
 
 [Open the NBA player explorer](https://pointsahead-aaw4jvtxplrdt3bkfjdvwr.streamlit.app/). It holds every box score from the 2026–27 regular season through December 20, 2026: 9,259 appearances by 500 players across 421 games.
 
 - **Player** shows per-game averages and season totals. It splits them into season, last 10, last 5, home and away. It charts actual points against the selected forecast and lists a full game log with links to the official box scores. Forecasts start once five appearances supply the required history.
 - **League stats** ranks all 500 players by points, rebounds, assists, steals, blocks and three-pointers. A table of every counting stat and shooting percentage switches between per-game and season totals and filters by name, team and games played. Select a row to open that player.
+
+[![League stats view with per-game leaders and a sortable table of every player](docs/league-stats.png)](https://pointsahead-aaw4jvtxplrdt3bkfjdvwr.streamlit.app/)
+
+Choose **Synthetic demo** in the sidebar to replay a fictional season game by game, including the five scores behind each forecast.
 
 ## Results
 
@@ -252,4 +284,4 @@ The main table and dashboard keep the original numeric interpretation. A separat
 - The linear estimator can produce fractional or out-of-range values. Predictions are scored without clipping or rounding. Neither model supplies an uncertainty interval.
 - The dashboard reads saved forecasts. Local NBA runs provide the full replay from your files. The public NBA explorer publishes every 2026–27 box score with its predictions, plus links to the official game pages.
 
-**AI assistance** — Codex helped design and implement the pipeline, tests, dashboard and study materials. The reported scores come from running the code on the pinned inputs. The [practice lab](EXERCISES.md) includes an independent extension for checking understanding.
+**AI assistance** — Codex and Claude Code helped design and implement the pipeline, tests, dashboard and study materials. Claude Code added the full box-score explorer. The reported scores come from running the code on the pinned inputs. The [practice lab](EXERCISES.md) includes an independent extension for checking understanding.

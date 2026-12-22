@@ -134,6 +134,22 @@ The replay uses history before a game even if those earlier games fall outside t
 2. How could stale cached files make a valid prediction look wrong?
 3. Which number should change when the user selects one player, and which numbers should stay fixed?
 
+## Milestone 4 · From a provider refresh to a public explorer
+
+The hosted app cannot download data or train a model while a visitor waits. A refresh happens in the terminal instead. `python -m pointsahead refresh` resolves the provider’s current commit once and checks the file’s size and SHA-256 against the provider’s metadata. It then compares coverage with the previous accepted snapshot and rebuilds forecasts with the fitted settings unchanged. An accepted revision lands in its own archive folder, and a failed check leaves the previous snapshot untouched.
+
+`python -m pointsahead.public_season` turns one accepted archive into the compressed file the app reads. It joins the verified provider box scores to the saved history on player and game IDs and refuses to publish if any appearance is unmatched. It also stops when points or minutes disagree with the saved run, or when a box score breaks basketball arithmetic. Points must equal 2 × FGM + 3PM + FTM, rebounds must equal offensive plus defensive, and makes cannot exceed attempts. Playing time is stored as whole seconds, so no rounding creeps into the minutes averages.
+
+`pointsahead/explorer.py` computes every table from those rows. Averages divide season totals by games played. Shooting percentages divide total makes by total attempts instead of averaging each game’s percentage. A 1-for-1 night should not count as much as a 10-for-20 night. True shooting, `PTS ÷ (2 × (FGA + 0.44 × FTA))`, credits threes and free throws in one number.
+
+**What was checked** — An end-to-end test publishes invented box scores through a refresh and confirms every exported stat matches its source row. Further tests show that inconsistent or stat-free provider files are rejected. Unit tests pin the percentage and true-shooting arithmetic, split labels, minute formatting and tie order in the leaderboards. App tests reconcile the player splits, league totals and game logs with the published file and drive every filter. A browser check confirmed that selecting a table row opens that player’s page.
+
+**Explain without looking**
+
+1. Why does the export compare points and minutes with the saved run before publishing any other stat?
+2. A player shoots 1-for-1 one night and 5-for-20 the next. What field-goal percentage do the two methods give?
+3. What happens to the hosted app if the provider publishes an older revision tomorrow?
+
 ## Read the code in this order
 
 | File | What to follow |
@@ -146,8 +162,11 @@ The replay uses history before a game even if those earlier games fall outside t
 | [pointsahead/features.py](pointsahead/features.py) | Trace one group twice, with and without the one-row shift |
 | [pointsahead/modeling.py](pointsahead/modeling.py) | Follow the chronological split, two fits, keyed predictions and scores |
 | [pointsahead/artifacts.py](pointsahead/artifacts.py) | See how a report is matched to its files and how the two clocks are checked |
-| [app.py](app.py) and [pointsahead/ui.py](pointsahead/ui.py) | Follow widget selections to the filtered chart, metric cards and game inspection |
-| [tests/](tests/) | Read the five test files as executable examples of the contracts above |
+| [pointsahead/provider.py](pointsahead/provider.py) and [pointsahead/refresh.py](pointsahead/refresh.py) | Follow one refresh from the provider commit to an accepted archive |
+| [pointsahead/public_season.py](pointsahead/public_season.py) | See which checks a box score must pass before it is published |
+| [pointsahead/explorer.py](pointsahead/explorer.py) | Trace averages, shooting percentages, splits and leaderboards |
+| [app.py](app.py) and [pointsahead/ui.py](pointsahead/ui.py) | Follow widget selections to the filtered chart, metric cards, player pages and league table |
+| [tests/](tests/) | Read the test files as executable examples of the contracts above |
 | [requirements.txt](requirements.txt) and [.streamlit/config.toml](.streamlit/config.toml) | Check dependency versions, the local server address and theme |
 
 ## One week of independent practice
